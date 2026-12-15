@@ -101,6 +101,8 @@ pub fn apply_landlock_ruleset(
     const SYS_LANDLOCK_RESTRICT_SELF: libc::c_long = 446;
     const LANDLOCK_RULE_PATH_BENEATH: u32 = 1;
 
+    const ACCESS_FS_READ_FILE: u64 = 1 << 2;
+    const ACCESS_FS_WRITE_FILE: u64 = 1 << 1;
     const ACCESS_FS_READ: u64 = (1 << 2) | (1 << 3) | (1 << 13);
     const ACCESS_FS_EXEC: u64 = 1 << 0;
     const ACCESS_FS_WRITE: u64 = (1 << 1)
@@ -177,12 +179,22 @@ pub fn apply_landlock_ruleset(
 
     for p in ro_paths {
         if p.exists() {
-            add_path_rule(p, ACCESS_FS_READ | ACCESS_FS_EXEC)?;
+            let flags = if p.is_dir() {
+                ACCESS_FS_READ | ACCESS_FS_EXEC
+            } else {
+                ACCESS_FS_READ_FILE | ACCESS_FS_EXEC
+            };
+            add_path_rule(p, flags)?;
         }
     }
     for p in rw_paths {
         if p.exists() {
-            add_path_rule(p, ACCESS_FS_READ | ACCESS_FS_EXEC | ACCESS_FS_WRITE)?;
+            let flags = if p.is_dir() {
+                ACCESS_FS_READ | ACCESS_FS_EXEC | ACCESS_FS_WRITE
+            } else {
+                ACCESS_FS_READ_FILE | ACCESS_FS_WRITE_FILE
+            };
+            add_path_rule(p, flags)?;
         }
     }
 

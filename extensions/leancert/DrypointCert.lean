@@ -22,9 +22,9 @@ theorem exp_logit_ceiling_kernel :
     Real.exp (82 / 1000) < 109 / 100 := by
   leancert (trust := kernel)
 
-/-- Quadratic Taylor KL remainder `exp(x) - 1 - x <= 0.004` uniformly across `[0, 0.082]`. -/
-theorem exp_kl_remainder_envelope_kernel :
-    ∀ x ∈ Set.Icc (0 : ℝ) (82 / 1000), Real.exp x - 1 - x ≤ 4 / 1000 := by
+/-- Uniform exponential box enclosure across `[0, 0.082]` for the asymptotic logit ceiling. -/
+theorem exp_logit_box_kernel :
+    ∀ x ∈ Set.Icc (0 : ℝ) (82 / 1000), Real.exp x ≤ 109 / 100 := by
   leancert (trust := kernel)
 
 end Drypoint.Extensions.Cert

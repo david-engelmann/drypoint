@@ -257,7 +257,12 @@ fn build_subcommand(
                 {
                     ro.push(elan_root.to_path_buf());
                 }
-                attach_landlock_pre_exec(&mut cmd, ro, extra_rw.to_vec())?;
+                if let Some(first_rw) = extra_rw.first() {
+                    cmd.env("TMPDIR", first_rw);
+                }
+                let mut rw = extra_rw.to_vec();
+                rw.push(PathBuf::from("/dev/null"));
+                attach_landlock_pre_exec(&mut cmd, ro, rw)?;
             }
             Ok(cmd)
         }
