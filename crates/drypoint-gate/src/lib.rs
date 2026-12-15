@@ -42,9 +42,9 @@ pub use envelope::{
 };
 pub use error::DrypointError;
 pub use kernel::{
-    KernelBinaryPaths, KernelVerdict, ParanoidReport, ParanoidRunConfig, compile_solution_olean,
-    parse_print_axioms_output, query_lake_lean_path, render_nanoda_config_json,
-    run_paranoid_verification,
+    KernelBinaryPaths, KernelVerdict, LakeEnvSnapshot, ParanoidReport, ParanoidRunConfig,
+    compile_solution_olean, parse_print_axioms_output, query_lake_env, query_lake_lean_path,
+    render_nanoda_config_json, run_paranoid_verification,
 };
 pub use lexer::{
     AuditPolicy, MAX_LEAN_TOKENS, StaticAuditResult, audit_lean_source, audit_solution_source,

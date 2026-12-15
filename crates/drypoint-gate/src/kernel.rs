@@ -348,17 +348,30 @@ pub fn render_nanoda_config_json(export_file: &Path) -> serde_json::Value {
     })
 }
 
-/// Query `lake env printenv LEAN_PATH` inside `project_dir`.
-pub fn query_lake_lean_path(
+/// Snapshot of `lake env printenv` variables so external binaries receive exact `LEAN_PATH`
+/// and `LEAN_SYSROOT` without `lake env` overwriting our custom `.olean` directory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LakeEnvSnapshot {
+    pub lean_path: String,
+    pub lean_sysroot: String,
+    pub env_path: String,
+}
+
+/// Query `lake env printenv` inside `project_dir` (unconfined read-only env inspection).
+pub fn query_lake_env(
     cfg: &ParanoidRunConfig,
     lake_bin: &Path,
-) -> Result<String, DrypointError> {
-    let args = vec![
-        "env".to_string(),
-        "printenv".to_string(),
-        "LEAN_PATH".to_string(),
-    ];
-    let mut cmd = build_subcommand(cfg, lake_bin, &args, &[], &[], &[])?;
+) -> Result<LakeEnvSnapshot, DrypointError> {
+    let mut cmd = Command::new(lake_bin);
+    cmd.args(["env", "printenv"]).current_dir(&cfg.project_dir);
+    if let Some(parent) = lake_bin.parent() {
+        let cur_path = std::env::var_os("PATH").unwrap_or_default();
+        let mut paths = vec![parent.to_path_buf()];
+        paths.extend(std::env::split_paths(&cur_path));
+        if let Ok(joined) = std::env::join_paths(paths) {
+            cmd.env("PATH", joined);
+        }
+    }
     let out = cmd.output()?;
     if !out.status.success() {
         return Err(DrypointError::KernelVerificationFailed {
@@ -366,7 +379,38 @@ pub fn query_lake_lean_path(
             detail: String::from_utf8_lossy(&out.stderr).trim().to_string(),
         });
     }
-    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let mut lean_path = String::new();
+    let mut lean_sysroot = String::new();
+    let mut env_path = String::new();
+    for line in stdout.lines() {
+        if let Some(v) = line.strip_prefix("LEAN_PATH=") {
+            lean_path = v.trim().to_string();
+        } else if let Some(v) = line.strip_prefix("LEAN_SYSROOT=") {
+            lean_sysroot = v.trim().to_string();
+        } else if let Some(v) = line.strip_prefix("PATH=") {
+            env_path = v.trim().to_string();
+        }
+    }
+    if lean_path.is_empty() {
+        return Err(DrypointError::KernelVerificationFailed {
+            kernel: "lake".to_string(),
+            detail: "lake env printenv did not emit LEAN_PATH".to_string(),
+        });
+    }
+    Ok(LakeEnvSnapshot {
+        lean_path,
+        lean_sysroot,
+        env_path,
+    })
+}
+
+/// Query `lake env printenv LEAN_PATH` inside `project_dir`.
+pub fn query_lake_lean_path(
+    cfg: &ParanoidRunConfig,
+    lake_bin: &Path,
+) -> Result<String, DrypointError> {
+    Ok(query_lake_env(cfg, lake_bin)?.lean_path)
 }
 
 fn module_rel_olean_path(module_name: &str) -> PathBuf {
@@ -495,12 +539,31 @@ fn join_lean_path(head: &Path, tail: &str) -> String {
     }
 }
 
+fn external_kernel_env(
+    full_lean_path: String,
+    lake_env: &LakeEnvSnapshot,
+) -> Vec<(&'static str, String)> {
+    let mut envs = vec![("LEAN_PATH", full_lean_path)];
+    if !lake_env.lean_sysroot.is_empty() {
+        envs.push(("LEAN_SYSROOT", lake_env.lean_sysroot.clone()));
+        let ld_path = format!(
+            "{}/lib/lean:{}/lib",
+            lake_env.lean_sysroot, lake_env.lean_sysroot
+        );
+        envs.push(("LD_LIBRARY_PATH", ld_path));
+    }
+    if !lake_env.env_path.is_empty() {
+        envs.push(("PATH", lake_env.env_path.clone()));
+    }
+    envs
+}
+
 fn run_external_olean_kernel(
     cfg: &ParanoidRunConfig,
     kernel: KernelKind,
     bin_path: Option<&Path>,
     olean_root: &Path,
-    base_lean_path: &str,
+    lake_env: &LakeEnvSnapshot,
     expected_theorems: &[String],
 ) -> Result<KernelVerdict, DrypointError> {
     let started = Instant::now();
@@ -510,20 +573,13 @@ fn run_external_olean_kernel(
             kernel.as_str()
         ))
     })?;
-    let lake_bin = cfg.binaries.lake.as_deref().ok_or_else(|| {
-        DrypointError::NotFound("lake binary not found for setting LEAN_PATH".to_string())
-    })?;
+    let base_lean_path = lake_env.lean_path.as_str();
     let full_lean_path = join_lean_path(olean_root, base_lean_path);
 
     let (target_bin, args, rw_dirs) = match kernel {
         KernelKind::Lean4Lean => (
-            lake_bin,
-            vec![
-                "env".to_string(),
-                bin.display().to_string(),
-                "--fresh".to_string(),
-                cfg.solution_module.clone(),
-            ],
+            bin,
+            vec!["--fresh".to_string(), cfg.solution_module.clone()],
             vec![],
         ),
         KernelKind::ConLeche | KernelKind::ConRon => {
@@ -550,21 +606,17 @@ fn run_external_olean_kernel(
             let export_path = tmp_dir.path().join("solution.export");
             let cfg_path = tmp_dir.path().join("nanoda_config.json");
 
-            let mut exp_args = vec![
-                "env".to_string(),
-                export_bin.display().to_string(),
-                cfg.solution_module.clone(),
-                "--".to_string(),
-            ];
+            let mut exp_args = vec![cfg.solution_module.clone(), "--".to_string()];
             exp_args.extend(expected_theorems.iter().cloned());
 
+            let exp_envs = external_kernel_env(full_lean_path.clone(), lake_env);
             let mut exp_cmd = build_subcommand(
                 cfg,
-                lake_bin,
+                export_bin,
                 &exp_args,
                 &[olean_root.to_path_buf()],
                 &[tmp_dir.path().to_path_buf()],
-                &[("LEAN_PATH", full_lean_path.clone())],
+                &exp_envs,
             )?;
             let exp_out = exp_cmd.output()?;
             if !exp_out.status.success() {
@@ -614,13 +666,14 @@ fn run_external_olean_kernel(
         KernelKind::Lean4Official => unreachable!("handled by run_lean4_official"),
     };
 
+    let envs = external_kernel_env(full_lean_path, lake_env);
     let mut cmd = build_subcommand(
         cfg,
         target_bin,
         &args,
         &[olean_root.to_path_buf()],
         &rw_dirs,
-        &[("LEAN_PATH", full_lean_path)],
+        &envs,
     )?;
     let out = cmd.output()?;
     if !out.status.success() {
@@ -722,8 +775,8 @@ pub fn run_paranoid_verification(cfg: &ParanoidRunConfig) -> Result<ParanoidRepo
         })?;
         let dir = tempfile::tempdir_in(&cfg.project_dir)?;
         compile_solution_olean(cfg, lake_bin, &solution_src, dir.path())?;
-        let base_lp = query_lake_lean_path(cfg, lake_bin)?;
-        Some((dir, base_lp))
+        let lake_env = query_lake_env(cfg, lake_bin)?;
+        Some((dir, lake_env))
     } else {
         None
     };
@@ -734,46 +787,46 @@ pub fn run_paranoid_verification(cfg: &ParanoidRunConfig) -> Result<ParanoidRepo
                 run_lean4_official(cfg, &solution_src, &expected_theorems)?
             }
             KernelKind::Lean4Lean => {
-                let (dir, base_lp) = olean_dir.as_ref().expect("compiled olean");
+                let (dir, lake_env) = olean_dir.as_ref().expect("compiled olean");
                 run_external_olean_kernel(
                     cfg,
                     kernel,
                     cfg.binaries.lean4lean.as_deref(),
                     dir.path(),
-                    base_lp,
+                    lake_env,
                     &expected_theorems,
                 )?
             }
             KernelKind::ConLeche => {
-                let (dir, base_lp) = olean_dir.as_ref().expect("compiled olean");
+                let (dir, lake_env) = olean_dir.as_ref().expect("compiled olean");
                 run_external_olean_kernel(
                     cfg,
                     kernel,
                     cfg.binaries.con_leche.as_deref(),
                     dir.path(),
-                    base_lp,
+                    lake_env,
                     &expected_theorems,
                 )?
             }
             KernelKind::ConRon => {
-                let (dir, base_lp) = olean_dir.as_ref().expect("compiled olean");
+                let (dir, lake_env) = olean_dir.as_ref().expect("compiled olean");
                 run_external_olean_kernel(
                     cfg,
                     kernel,
                     cfg.binaries.con_ron.as_deref(),
                     dir.path(),
-                    base_lp,
+                    lake_env,
                     &expected_theorems,
                 )?
             }
             KernelKind::Nanoda => {
-                let (dir, base_lp) = olean_dir.as_ref().expect("compiled olean");
+                let (dir, lake_env) = olean_dir.as_ref().expect("compiled olean");
                 run_external_olean_kernel(
                     cfg,
                     kernel,
                     cfg.binaries.nanoda.as_deref(),
                     dir.path(),
-                    base_lp,
+                    lake_env,
                     &expected_theorems,
                 )?
             }
@@ -909,7 +962,9 @@ mod tests {
             "lake",
             r#"
 if [ "$1" = "env" ] && [ "$2" = "printenv" ]; then
-  echo "/tmp/base_lean"
+  echo "LEAN_PATH=/tmp/base_lean"
+  echo "LEAN_SYSROOT=/tmp/sysroot"
+  echo "PATH=/usr/bin:/bin"
   exit 0
 fi
 if [ "$1" = "env" ] && [ "$2" = "lean" ] && [ "$3" = "-o" ]; then
