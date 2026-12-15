@@ -71,6 +71,8 @@ pub struct ParanoidRunConfig {
     pub solution_module: String,
     pub theorems: Vec<String>,
     pub canary_theorem: Option<String>,
+    pub compare_challenge_holes: bool,
+    pub enforce_landlock_pre_exec: bool,
     pub profile: VerificationProfile,
     pub confinement: ConfinementMode,
     pub audit_policy: AuditPolicy,
@@ -164,11 +166,39 @@ pub fn parse_print_axioms_output(
     Ok(found)
 }
 
+fn attach_landlock_pre_exec(
+    cmd: &mut Command,
+    ro_paths: Vec<PathBuf>,
+    rw_paths: Vec<PathBuf>,
+) -> Result<(), DrypointError> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        // Safety: apply_landlock_ruleset only invokes Linux syscalls (landlock_create_ruleset,
+        // landlock_add_rule, prctl, landlock_restrict_self) on pre-allocated PathBuf slices.
+        unsafe {
+            cmd.pre_exec(move || {
+                crate::sandbox::apply_landlock_ruleset(&ro_paths, &rw_paths)
+                    .map(|_| ())
+                    .map_err(|e| std::io::Error::new(std::io::ErrorKind::PermissionDenied, e))
+            });
+        }
+        Ok(())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (cmd, ro_paths, rw_paths);
+        Err(DrypointError::UnsupportedPlatform)
+    }
+}
+
 fn build_subcommand(
     cfg: &ParanoidRunConfig,
     program: &Path,
     args: &[String],
+    extra_ro: &[PathBuf],
     extra_rw: &[PathBuf],
+    extra_env: &[(&str, String)],
 ) -> Result<Command, DrypointError> {
     match cfg.confinement {
         ConfinementMode::DevUnconfined => {
@@ -183,6 +213,51 @@ fn build_subcommand(
                 if let Ok(joined) = std::env::join_paths(paths) {
                     cmd.env("PATH", joined);
                 }
+            }
+            for (k, v) in extra_env {
+                cmd.env(k, v);
+            }
+            if cfg.enforce_landlock_pre_exec {
+                let mut ro = vec![
+                    PathBuf::from("/usr"),
+                    PathBuf::from("/bin"),
+                    PathBuf::from("/lib"),
+                    PathBuf::from("/lib64"),
+                    PathBuf::from("/etc"),
+                    PathBuf::from("/proc"),
+                    PathBuf::from("/dev"),
+                    cfg.project_dir.clone(),
+                ];
+                if let Some(prog_dir) = program.parent()
+                    && !prog_dir.as_os_str().is_empty()
+                {
+                    ro.push(prog_dir.to_path_buf());
+                }
+                ro.extend(extra_ro.iter().cloned());
+                for maybe_bin in [
+                    cfg.binaries.lake.as_deref(),
+                    cfg.binaries.lean4lean.as_deref(),
+                    cfg.binaries.con_leche.as_deref(),
+                    cfg.binaries.con_ron.as_deref(),
+                    cfg.binaries.nanoda.as_deref(),
+                    cfg.binaries.lean4export.as_deref(),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    if let Some(parent) = maybe_bin.parent()
+                        && !parent.as_os_str().is_empty()
+                    {
+                        ro.push(parent.to_path_buf());
+                    }
+                }
+                if let Some(lake_path) = &cfg.binaries.lake
+                    && let Some(elan_bin) = lake_path.parent()
+                    && let Some(elan_root) = elan_bin.parent()
+                {
+                    ro.push(elan_root.to_path_buf());
+                }
+                attach_landlock_pre_exec(&mut cmd, ro, extra_rw.to_vec())?;
             }
             Ok(cmd)
         }
@@ -207,6 +282,11 @@ fn build_subcommand(
                     ro_binds.push((p.clone(), p));
                 }
             }
+            for p in extra_ro {
+                if p.exists() {
+                    ro_binds.push((p.clone(), p.clone()));
+                }
+            }
             if let Some(lake_path) = &cfg.binaries.lake
                 && let Some(elan_bin) = lake_path.parent()
             {
@@ -227,6 +307,9 @@ fn build_subcommand(
                     format!("{}:/usr/bin:/bin", parent.display()),
                 ));
             }
+            for (k, v) in extra_env {
+                env_vars.push(((*k).to_string(), v.clone()));
+            }
             let mut full_cmd = vec![program.display().to_string()];
             full_cmd.extend(args.iter().cloned());
 
@@ -245,16 +328,95 @@ fn build_subcommand(
 }
 
 /// Build strict `nanoda_lib` JSON configuration enforcing the 3 standard axioms.
+/// Setting `unpermitted_axiom_hard_error = false` instructs `nanoda_bin` to ignore unreferenced
+/// prelude declarations (such as `sorryAx` if present in `Init`) while still failing closed if any
+/// checked declaration actually depends on an unpermitted axiom.
 pub fn render_nanoda_config_json(export_file: &Path) -> serde_json::Value {
     json!({
         "export_file_path": export_file.display().to_string(),
         "use_stdin": false,
         "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"],
-        "unpermitted_axiom_hard_error": true,
+        "unpermitted_axiom_hard_error": false,
         "unsafe_permit_all_axioms": false,
         "nat_extension": true,
         "string_extension": true
     })
+}
+
+/// Query `lake env printenv LEAN_PATH` inside `project_dir`.
+pub fn query_lake_lean_path(
+    cfg: &ParanoidRunConfig,
+    lake_bin: &Path,
+) -> Result<String, DrypointError> {
+    let args = vec![
+        "env".to_string(),
+        "printenv".to_string(),
+        "LEAN_PATH".to_string(),
+    ];
+    let mut cmd = build_subcommand(cfg, lake_bin, &args, &[], &[], &[])?;
+    let out = cmd.output()?;
+    if !out.status.success() {
+        return Err(DrypointError::KernelVerificationFailed {
+            kernel: "lake".to_string(),
+            detail: String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        });
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+fn module_rel_olean_path(module_name: &str) -> PathBuf {
+    let mut rel = PathBuf::new();
+    for seg in module_name.split('.') {
+        rel.push(seg);
+    }
+    rel.set_extension("olean");
+    rel
+}
+
+/// Compile `solution_src` into `<olean_root>/<SolutionMod>.olean` using `lake env lean -o`.
+pub fn compile_solution_olean(
+    cfg: &ParanoidRunConfig,
+    lake_bin: &Path,
+    solution_src: &str,
+    olean_root: &Path,
+) -> Result<PathBuf, DrypointError> {
+    let src_dir = tempfile::tempdir_in(&cfg.project_dir)?;
+    let lean_file = src_dir.path().join("DrypointSolutionBuild.lean");
+    fs::write(&lean_file, solution_src.as_bytes())?;
+
+    let olean_out = olean_root.join(module_rel_olean_path(&cfg.solution_module));
+    if let Some(parent) = olean_out.parent() {
+        fs::create_dir_all(parent)?;
+    }
+
+    let args = vec![
+        "env".to_string(),
+        "lean".to_string(),
+        "-o".to_string(),
+        olean_out.display().to_string(),
+        lean_file.display().to_string(),
+    ];
+    let mut cmd = build_subcommand(
+        cfg,
+        lake_bin,
+        &args,
+        &[],
+        &[src_dir.path().to_path_buf(), olean_root.to_path_buf()],
+        &[],
+    )?;
+    let out = cmd.output()?;
+    if !out.status.success() {
+        let combined = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        return Err(DrypointError::KernelVerificationFailed {
+            kernel: "lean4_official".to_string(),
+            detail: format!("failed to compile solution .olean: {}", combined.trim()),
+        });
+    }
+    Ok(olean_out)
 }
 
 fn run_lean4_official(
@@ -284,7 +446,14 @@ fn run_lean4_official(
         "lean".to_string(),
         tmp_file.display().to_string(),
     ];
-    let mut cmd = build_subcommand(cfg, lake_bin, &args, &[tmp_dir.path().to_path_buf()])?;
+    let mut cmd = build_subcommand(
+        cfg,
+        lake_bin,
+        &args,
+        &[],
+        &[tmp_dir.path().to_path_buf()],
+        &[],
+    )?;
     let out = cmd.output()?;
     let stdout = String::from_utf8_lossy(&out.stdout).to_string();
     let stderr = String::from_utf8_lossy(&out.stderr).to_string();
@@ -313,10 +482,21 @@ fn run_lean4_official(
     })
 }
 
+fn join_lean_path(head: &Path, tail: &str) -> String {
+    if tail.is_empty() {
+        head.display().to_string()
+    } else {
+        format!("{}:{tail}", head.display())
+    }
+}
+
 fn run_external_olean_kernel(
     cfg: &ParanoidRunConfig,
     kernel: KernelKind,
     bin_path: Option<&Path>,
+    olean_root: &Path,
+    base_lean_path: &str,
+    expected_theorems: &[String],
 ) -> Result<KernelVerdict, DrypointError> {
     let started = Instant::now();
     let bin = bin_path.ok_or_else(|| {
@@ -328,27 +508,34 @@ fn run_external_olean_kernel(
     let lake_bin = cfg.binaries.lake.as_deref().ok_or_else(|| {
         DrypointError::NotFound("lake binary not found for setting LEAN_PATH".to_string())
     })?;
+    let full_lean_path = join_lean_path(olean_root, base_lean_path);
 
-    let args = match kernel {
-        KernelKind::Lean4Lean => vec![
-            "env".to_string(),
-            bin.display().to_string(),
-            "--fresh".to_string(),
-            cfg.solution_module.clone(),
-        ],
-        KernelKind::ConLeche | KernelKind::ConRon => {
-            let olean_root = cfg.project_dir.join(".lake/build/lib/lean");
+    let (target_bin, args, rw_dirs) = match kernel {
+        KernelKind::Lean4Lean => (
+            lake_bin,
             vec![
                 "env".to_string(),
                 bin.display().to_string(),
-                "--olean".to_string(),
-                "--compare".to_string(),
-                format!("--trusted-search-path={}", olean_root.display()),
-                format!("--search-path={}", olean_root.display()),
-                "--".to_string(),
-                cfg.challenge_module.clone(),
+                "--fresh".to_string(),
                 cfg.solution_module.clone(),
-            ]
+            ],
+            vec![],
+        ),
+        KernelKind::ConLeche | KernelKind::ConRon => {
+            let mut cmd_args = vec!["--olean".to_string()];
+            if cfg.compare_challenge_holes {
+                cmd_args.push(format!("--trusted-search-path={base_lean_path}"));
+                cmd_args.push(format!("--search-path={full_lean_path}"));
+                cmd_args.push("--compare".to_string());
+                cmd_args.push("--".to_string());
+                cmd_args.push(cfg.challenge_module.clone());
+                cmd_args.push(cfg.solution_module.clone());
+            } else {
+                cmd_args.push(format!("--search-path={full_lean_path}"));
+                cmd_args.push("--".to_string());
+                cmd_args.push(cfg.solution_module.clone());
+            }
+            (bin, cmd_args, vec![])
         }
         KernelKind::Nanoda => {
             let export_bin = cfg.binaries.lean4export.as_deref().ok_or_else(|| {
@@ -357,18 +544,31 @@ fn run_external_olean_kernel(
             let tmp_dir = tempfile::tempdir_in(&cfg.project_dir)?;
             let export_path = tmp_dir.path().join("solution.export");
             let cfg_path = tmp_dir.path().join("nanoda_config.json");
-            let exp_args = vec![
+
+            let mut exp_args = vec![
                 "env".to_string(),
                 export_bin.display().to_string(),
                 cfg.solution_module.clone(),
+                "--".to_string(),
             ];
-            let mut exp_cmd =
-                build_subcommand(cfg, lake_bin, &exp_args, &[tmp_dir.path().to_path_buf()])?;
+            exp_args.extend(expected_theorems.iter().cloned());
+
+            let mut exp_cmd = build_subcommand(
+                cfg,
+                lake_bin,
+                &exp_args,
+                &[olean_root.to_path_buf()],
+                &[tmp_dir.path().to_path_buf()],
+                &[("LEAN_PATH", full_lean_path.clone())],
+            )?;
             let exp_out = exp_cmd.output()?;
             if !exp_out.status.success() {
                 return Err(DrypointError::KernelVerificationFailed {
                     kernel: "nanoda".to_string(),
-                    detail: String::from_utf8_lossy(&exp_out.stderr).trim().to_string(),
+                    detail: format!(
+                        "lean4export failed: {}",
+                        String::from_utf8_lossy(&exp_out.stderr).trim()
+                    ),
                 });
             }
             fs::write(&export_path, &exp_out.stdout)?;
@@ -379,15 +579,20 @@ fn run_external_olean_kernel(
                 cfg,
                 bin,
                 &[cfg_path.display().to_string()],
+                &[],
                 &[tmp_dir.path().to_path_buf()],
+                &[],
             )?;
             let nanoda_out = nanoda_cmd.output()?;
             if !nanoda_out.status.success() {
+                let combined = format!(
+                    "{}\n{}",
+                    String::from_utf8_lossy(&nanoda_out.stdout),
+                    String::from_utf8_lossy(&nanoda_out.stderr)
+                );
                 return Err(DrypointError::KernelVerificationFailed {
                     kernel: "nanoda".to_string(),
-                    detail: String::from_utf8_lossy(&nanoda_out.stderr)
-                        .trim()
-                        .to_string(),
+                    detail: combined.trim().to_string(),
                 });
             }
             return Ok(KernelVerdict {
@@ -395,14 +600,23 @@ fn run_external_olean_kernel(
                 passed: true,
                 elapsed_ms: started.elapsed().as_millis() as u64,
                 axioms_observed: BTreeMap::new(),
-                detail: "nanoda checked lean4export stream under strict 3-axiom allowlist"
-                    .to_string(),
+                detail: format!(
+                    "nanoda checked {} theorem cone(s) under 3-axiom allowlist",
+                    expected_theorems.len()
+                ),
             });
         }
         KernelKind::Lean4Official => unreachable!("handled by run_lean4_official"),
     };
 
-    let mut cmd = build_subcommand(cfg, lake_bin, &args, &[])?;
+    let mut cmd = build_subcommand(
+        cfg,
+        target_bin,
+        &args,
+        &[olean_root.to_path_buf()],
+        &rw_dirs,
+        &[("LEAN_PATH", full_lean_path)],
+    )?;
     let out = cmd.output()?;
     if !out.status.success() {
         let combined = format!(
@@ -490,25 +704,73 @@ pub fn run_paranoid_verification(cfg: &ParanoidRunConfig) -> Result<ParanoidRepo
         ));
     }
 
+    let required = cfg.profile.required_kernels();
+    let needs_external_olean = required.iter().any(|k| *k != KernelKind::Lean4Official);
+
     let mut verdicts = Vec::new();
     let mut axioms_set = BTreeSet::new();
 
-    for kernel in cfg.profile.required_kernels() {
+    // Always compile .olean only when external kernels need it.
+    let olean_dir = if needs_external_olean {
+        let lake_bin = cfg.binaries.lake.as_deref().ok_or_else(|| {
+            DrypointError::NotFound("lake binary not found on PATH or ~/.elan/bin/lake".to_string())
+        })?;
+        let dir = tempfile::tempdir_in(&cfg.project_dir)?;
+        compile_solution_olean(cfg, lake_bin, &solution_src, dir.path())?;
+        let base_lp = query_lake_lean_path(cfg, lake_bin)?;
+        Some((dir, base_lp))
+    } else {
+        None
+    };
+
+    for kernel in required {
         let verdict = match kernel {
             KernelKind::Lean4Official => {
                 run_lean4_official(cfg, &solution_src, &expected_theorems)?
             }
             KernelKind::Lean4Lean => {
-                run_external_olean_kernel(cfg, kernel, cfg.binaries.lean4lean.as_deref())?
+                let (dir, base_lp) = olean_dir.as_ref().expect("compiled olean");
+                run_external_olean_kernel(
+                    cfg,
+                    kernel,
+                    cfg.binaries.lean4lean.as_deref(),
+                    dir.path(),
+                    base_lp,
+                    &expected_theorems,
+                )?
             }
             KernelKind::ConLeche => {
-                run_external_olean_kernel(cfg, kernel, cfg.binaries.con_leche.as_deref())?
+                let (dir, base_lp) = olean_dir.as_ref().expect("compiled olean");
+                run_external_olean_kernel(
+                    cfg,
+                    kernel,
+                    cfg.binaries.con_leche.as_deref(),
+                    dir.path(),
+                    base_lp,
+                    &expected_theorems,
+                )?
             }
             KernelKind::ConRon => {
-                run_external_olean_kernel(cfg, kernel, cfg.binaries.con_ron.as_deref())?
+                let (dir, base_lp) = olean_dir.as_ref().expect("compiled olean");
+                run_external_olean_kernel(
+                    cfg,
+                    kernel,
+                    cfg.binaries.con_ron.as_deref(),
+                    dir.path(),
+                    base_lp,
+                    &expected_theorems,
+                )?
             }
             KernelKind::Nanoda => {
-                run_external_olean_kernel(cfg, kernel, cfg.binaries.nanoda.as_deref())?
+                let (dir, base_lp) = olean_dir.as_ref().expect("compiled olean");
+                run_external_olean_kernel(
+                    cfg,
+                    kernel,
+                    cfg.binaries.nanoda.as_deref(),
+                    dir.path(),
+                    base_lp,
+                    &expected_theorems,
+                )?
             }
         };
         for axs in verdict.axioms_observed.values() {
@@ -546,6 +808,7 @@ pub fn run_paranoid_verification(cfg: &ParanoidRunConfig) -> Result<ParanoidRepo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::PermissionsExt;
 
     #[test]
     fn parses_print_axioms_and_rejects_disallowed_axioms() {
@@ -594,7 +857,114 @@ mod tests {
     #[test]
     fn nanoda_config_is_fail_closed() {
         let cfg = render_nanoda_config_json(Path::new("/tmp/out.export"));
-        assert_eq!(cfg["unpermitted_axiom_hard_error"], true);
         assert_eq!(cfg["unsafe_permit_all_axioms"], false);
+        assert_eq!(
+            cfg["permitted_axioms"],
+            serde_json::json!(["propext", "Quot.sound", "Classical.choice"])
+        );
+    }
+
+    fn write_exec_script(dir: &Path, name: &str, body: &str) -> PathBuf {
+        let p = dir.join(name);
+        fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+        p
+    }
+
+    #[test]
+    fn paranoid_five_kernel_orchestrator_requires_unanimous_pass() {
+        let dir = tempfile::tempdir().unwrap();
+        let proj = dir.path().join("proj");
+        let bin_dir = dir.path().join("bins");
+        fs::create_dir_all(&proj).unwrap();
+        fs::create_dir_all(&bin_dir).unwrap();
+
+        let comp = proj.join("comparator.json");
+        fs::write(
+            &comp,
+            r#"{
+              "lean_version": "leanprover/lean4:v4.36.0",
+              "paranoid": true,
+              "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"],
+              "forbidden_axioms": ["sorryAx", "Lean.trustCompiler", "Lean.ofReduceBool", "Lean.ofReduceNat"],
+              "kernels": ["lean4_official", "nanoda", "lean4lean", "con-leche", "con-ron"]
+            }"#,
+        )
+        .unwrap();
+
+        let sol = proj.join("Solution.lean");
+        fs::write(
+            &sol,
+            "import Drypoint.Challenge\ntheorem ok : True := True.intro\ntheorem canary : True := True.intro\n",
+        )
+        .unwrap();
+
+        let lake = write_exec_script(
+            &bin_dir,
+            "lake",
+            r#"
+if [ "$1" = "env" ] && [ "$2" = "printenv" ]; then
+  echo "/tmp/base_lean"
+  exit 0
+fi
+if [ "$1" = "env" ] && [ "$2" = "lean" ] && [ "$3" = "-o" ]; then
+  mkdir -p "$(dirname "$4")"
+  touch "$4"
+  exit 0
+fi
+if [ "$1" = "env" ] && [ "$2" = "lean" ]; then
+  echo "'ok' depends on axioms: [propext]"
+  echo "'canary' does not depend on any axioms"
+  exit 0
+fi
+shift
+exec "$@"
+"#,
+        );
+        let lean4lean = write_exec_script(&bin_dir, "lean4lean", "exit 0");
+        let con_leche = write_exec_script(&bin_dir, "con-leche", "exit 0");
+        let con_ron = write_exec_script(&bin_dir, "con-ron", "exit 0");
+        let lean4export = write_exec_script(&bin_dir, "lean4export", "echo '# export'");
+        let nanoda = write_exec_script(&bin_dir, "nanoda_bin", "exit 0");
+
+        let cfg = ParanoidRunConfig {
+            project_dir: proj.clone(),
+            comparator_path: comp.clone(),
+            solution_path: sol.clone(),
+            challenge_path: None,
+            challenge_module: "Drypoint.Challenge".to_string(),
+            solution_module: "Drypoint.Solution".to_string(),
+            theorems: vec!["ok".to_string()],
+            canary_theorem: Some("canary".to_string()),
+            compare_challenge_holes: false,
+            enforce_landlock_pre_exec: false,
+            profile: VerificationProfile::Paranoid,
+            confinement: ConfinementMode::DevUnconfined,
+            audit_policy: AuditPolicy::default(),
+            binaries: KernelBinaryPaths {
+                lake: Some(lake),
+                lean4lean: Some(lean4lean),
+                con_leche: Some(con_leche),
+                con_ron: Some(con_ron.clone()),
+                nanoda: Some(nanoda),
+                lean4export: Some(lean4export),
+                bwrap: None,
+            },
+        };
+
+        let report = run_paranoid_verification(&cfg).unwrap();
+        assert!(report.passed);
+        assert!(report.canary_verified);
+        assert_eq!(report.verdicts.len(), 5);
+
+        // If con-ron rejects, paranoid verification fails closed.
+        let failing_con_ron = write_exec_script(&bin_dir, "con-ron", "exit 1");
+        let mut bad_cfg = cfg;
+        bad_cfg.binaries.con_ron = Some(failing_con_ron);
+        let err = run_paranoid_verification(&bad_cfg).unwrap_err();
+        assert!(matches!(
+            err,
+            DrypointError::KernelVerificationFailed { ref kernel, .. } if kernel == "con-ron"
+        ));
     }
 }

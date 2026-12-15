@@ -1,17 +1,18 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 
 use clap::{Parser, Subcommand, ValueEnum};
 use drypoint_gate::{
     AuditPolicy, CertificateMetrics, CommitEnvelopeCert, ConfinementMode, DrypointError,
-    KernelBinaryPaths, MAX_LEAN_TOKENS, MatrixF32, ParanoidRunConfig, SignedWitnessAttestation,
-    SolutionGenOptions, VerificationProfile, audit_comparator_config, audit_lean_source,
-    generate_ed25519_signing_key, generate_solution_lean, load_ed25519_signing_key,
-    query_kernel_landlock_abi, reject_best_effort, run_paranoid_verification,
-    run_preflight_eacces_canary, save_ed25519_signing_key, sign_paranoid_attestation,
-    validate_abi_version, verify_commit_envelope_numerics, verify_evalue_sequence,
-    verify_paranoid_attestation,
+    KernelBinaryPaths, LoogleIndex, MAX_LEAN_TOKENS, MatrixF32, MctsProver, MctsSearchConfig,
+    OpenAiCompatProver, ParanoidRunConfig, SignedWitnessAttestation, SolutionGenOptions,
+    SubprocessLeanEnv, SubprocessPantographEnv, VerificationProfile, apply_landlock_ruleset,
+    audit_comparator_config, audit_lean_source, generate_ed25519_signing_key,
+    generate_solution_lean, load_ed25519_signing_key, query_kernel_landlock_abi,
+    reject_best_effort, run_paranoid_verification, run_preflight_eacces_canary,
+    save_ed25519_signing_key, sign_paranoid_attestation, validate_abi_version,
+    verify_commit_envelope_numerics, verify_evalue_sequence, verify_paranoid_attestation,
 };
 use serde::Deserialize;
 
@@ -83,7 +84,7 @@ enum Commands {
         #[arg(long, default_value = "Drypoint.Solution")]
         solution_namespace: String,
     },
-    /// Run static gate, comparator audit, anti-vacuity canary, and confined kernel replay.
+    /// Run static gate, comparator audit, anti-vacuity canary, and confined multi-kernel replay.
     Check {
         #[arg(long)]
         project: PathBuf,
@@ -101,6 +102,10 @@ enum Commands {
         theorems: Vec<String>,
         #[arg(long)]
         canary_theorem: Option<String>,
+        #[arg(long)]
+        compare_challenge_holes: bool,
+        #[arg(long)]
+        enforce_landlock: bool,
         #[arg(long)]
         paranoid: bool,
         #[arg(long)]
@@ -135,12 +140,44 @@ enum Commands {
         #[arg(long)]
         canary_path: PathBuf,
     },
-    /// Query the local v4.36.0 Loogle premise index.
+    /// Execute a command inside fail-closed Linux Landlock ABI >= 4 + EACCES canary confinement.
+    SandboxExec {
+        #[arg(long = "ro")]
+        ro_paths: Vec<PathBuf>,
+        #[arg(long = "rw")]
+        rw_paths: Vec<PathBuf>,
+        #[arg(long)]
+        canary_path: PathBuf,
+        #[arg(last = true, required = true)]
+        cmd: Vec<String>,
+    },
+    /// Query the local v4.36.0 Loogle premise index (in-memory or external loogle CLI).
     Loogle {
         #[arg(long)]
         query: String,
         #[arg(long, default_value_t = 5)]
         limit: usize,
+        #[arg(long)]
+        loogle_bin: Option<PathBuf>,
+    },
+    /// Run 5-round compiler-error-guided proof search against an OpenAI-compatible prover server.
+    Prove {
+        #[arg(long)]
+        project: PathBuf,
+        #[arg(long)]
+        theorem: String,
+        #[arg(long)]
+        goal: String,
+        #[arg(long, default_value = "127.0.0.1:8000")]
+        endpoint: String,
+        #[arg(long, default_value = "Goedel-Prover-V2-8B")]
+        model: String,
+        #[arg(long, default_value_t = 5)]
+        max_rounds: usize,
+        #[arg(long)]
+        pantograph_bin: Option<PathBuf>,
+        #[arg(long)]
+        out: Option<PathBuf>,
     },
 }
 
@@ -271,6 +308,8 @@ fn run(cli: Cli) -> Result<(), DrypointError> {
             solution_module,
             theorems,
             canary_theorem,
+            compare_challenge_holes,
+            enforce_landlock,
             paranoid,
             official_only,
             dev_allow_unconfined,
@@ -304,6 +343,8 @@ fn run(cli: Cli) -> Result<(), DrypointError> {
                 solution_module,
                 theorems,
                 canary_theorem,
+                compare_challenge_holes,
+                enforce_landlock_pre_exec: enforce_landlock,
                 profile,
                 confinement,
                 audit_policy: AuditPolicy::default(),
@@ -371,10 +412,95 @@ fn run(cli: Cli) -> Result<(), DrypointError> {
                 }))?
             );
         }
-        Commands::Loogle { query, limit } => {
-            let index = drypoint_gate::LoogleIndex::default();
-            let hits = index.lookup(&query, limit);
+        Commands::SandboxExec {
+            ro_paths,
+            rw_paths,
+            canary_path,
+            cmd,
+        } => {
+            apply_landlock_ruleset(&ro_paths, &rw_paths)?;
+            run_preflight_eacces_canary(&canary_path)?;
+            let status = Command::new(&cmd[0]).args(&cmd[1..]).status()?;
+            if !status.success() {
+                return Err(DrypointError::KernelVerificationFailed {
+                    kernel: cmd[0].clone(),
+                    detail: format!("sandboxed child exited with status {status}"),
+                });
+            }
+        }
+        Commands::Loogle {
+            query,
+            limit,
+            loogle_bin,
+        } => {
+            let hits = if let Some(bin) = loogle_bin {
+                LoogleIndex::query_cli(&bin, &query, limit)?
+            } else {
+                LoogleIndex::default().lookup(&query, limit)
+            };
             println!("{}", serde_json::to_string_pretty(&hits)?);
+        }
+        Commands::Prove {
+            project,
+            theorem,
+            goal,
+            endpoint,
+            model,
+            max_rounds,
+            pantograph_bin,
+            out,
+        } => {
+            let prover = OpenAiCompatProver::new(endpoint, model);
+            let config = MctsSearchConfig {
+                max_repair_rounds: max_rounds,
+                ..MctsSearchConfig::default()
+            };
+            let result = if let Some(pbin) = pantograph_bin {
+                let engine = MctsProver {
+                    prover,
+                    lean_env: SubprocessPantographEnv::new(
+                        pbin,
+                        project,
+                        vec!["Drypoint".to_string()],
+                    ),
+                    loogle: LoogleIndex::default(),
+                    config,
+                };
+                engine.search(&theorem, &goal)?
+            } else {
+                let lake_bin = KernelBinaryPaths::discover().lake.ok_or_else(|| {
+                    DrypointError::NotFound(
+                        "lake binary not found on PATH or ~/.elan/bin/lake".to_string(),
+                    )
+                })?;
+                let engine = MctsProver {
+                    prover,
+                    lean_env: SubprocessLeanEnv {
+                        lake_bin,
+                        project_dir: project,
+                    },
+                    loogle: LoogleIndex::default(),
+                    config,
+                };
+                engine.search(&theorem, &goal)?
+            };
+
+            if let (Some(dest), Some(script)) = (out, &result.proof_script) {
+                if let Some(parent) = dest.parent()
+                    && !parent.as_os_str().is_empty()
+                {
+                    fs::create_dir_all(parent)?;
+                }
+                fs::write(dest, script.as_bytes())?;
+            }
+            println!("{}", serde_json::to_string_pretty(&result)?);
+            if !result.proved {
+                return Err(DrypointError::ProverBackend(
+                    result
+                        .last_error
+                        .unwrap_or_else(|| "proof search exhausted rounds".to_string()),
+                ));
+            }
         }
     }
 

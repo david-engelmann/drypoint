@@ -71,8 +71,114 @@ jobs:
             --out-attestation "$tmp_dir/attestation.json"
           ./target/release/drypoint verify-attestation --file "$tmp_dir/attestation.json" --profile official-only
 
+  paranoid-multi-kernel:
+    name: Paranoid 5-Kernel Replay & Linux Confinement
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install elan and bubblewrap
+        run: |
+          sudo apt-get update && sudo apt-get install -y bubblewrap
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Cache external 5-kernel binaries
+        id: kernel-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/drypoint-kernels
+          key: kernels-v4.36.0-conron-ec96f76-nanoda-7aa17cf-l4l-d0d21c1-conleche-442df7e-l4e-26cd00e
+      - name: Build external verifier kernels (con-ron, nanoda_bin, lean4lean, con-leche, lean4export)
+        if: steps.kernel-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          BIN_DIR="$HOME/.local/drypoint-kernels"
+          mkdir -p "$BIN_DIR" /tmp/verifiers
+
+          # 1. con-ron (Rust verified checker)
+          git clone --depth 1 https://github.com/leanprover/con-ron.git /tmp/verifiers/con-ron
+          git -C /tmp/verifiers/con-ron fetch --depth 1 origin ec96f76147f6ccb970aabe276bffc73bcae136a6
+          git -C /tmp/verifiers/con-ron checkout --detach ec96f76147f6ccb970aabe276bffc73bcae136a6
+          cargo build --release --manifest-path /tmp/verifiers/con-ron/Cargo.toml -p con-ron --bin con-ron
+          cp /tmp/verifiers/con-ron/target/release/con-ron "$BIN_DIR/con-ron"
+
+          # 2. nanoda_lib (nanoda_bin Rust kernel)
+          git clone --depth 1 https://github.com/ammkrn/nanoda_lib.git /tmp/verifiers/nanoda_lib
+          git -C /tmp/verifiers/nanoda_lib fetch --depth 1 origin 7aa17cf6d5aca6a298db935f5a317076db2d1e25
+          git -C /tmp/verifiers/nanoda_lib checkout --detach 7aa17cf6d5aca6a298db935f5a317076db2d1e25
+          cargo build --release --manifest-path /tmp/verifiers/nanoda_lib/Cargo.toml --bin nanoda_bin
+          cp /tmp/verifiers/nanoda_lib/target/release/nanoda_bin "$BIN_DIR/nanoda_bin"
+
+          # 3. lean4lean
+          git clone --depth 1 https://github.com/digama0/lean4lean.git /tmp/verifiers/lean4lean
+          git -C /tmp/verifiers/lean4lean fetch --depth 1 origin d0d21c1f65677ea6b6cbf302e3c5f4b5d55c1436
+          git -C /tmp/verifiers/lean4lean checkout --detach d0d21c1f65677ea6b6cbf302e3c5f4b5d55c1436
+          (cd /tmp/verifiers/lean4lean && lake build lean4lean)
+          cp /tmp/verifiers/lean4lean/.lake/build/bin/lean4lean "$BIN_DIR/lean4lean"
+
+          # 4. con-leche
+          git clone --depth 1 https://github.com/leanprover/con-leche.git /tmp/verifiers/con-leche
+          git -C /tmp/verifiers/con-leche fetch --depth 1 origin 442df7edad19516790536bd8b7d495c2ad08b884
+          git -C /tmp/verifiers/con-leche checkout --detach 442df7edad19516790536bd8b7d495c2ad08b884
+          (cd /tmp/verifiers/con-leche && lake build con-leche)
+          cp /tmp/verifiers/con-leche/.lake/build/bin/con-leche "$BIN_DIR/con-leche"
+
+          # 5. lean4export pinned to v4.36.0
+          git clone --depth 1 https://github.com/leanprover/lean4export.git /tmp/verifiers/lean4export
+          git -C /tmp/verifiers/lean4export fetch --depth 1 origin 26cd00e9c7aee06dffe313226ada0edafb58a717
+          git -C /tmp/verifiers/lean4export checkout --detach 26cd00e9c7aee06dffe313226ada0edafb58a717
+          cp lean-toolchain /tmp/verifiers/lean4export/lean-toolchain
+          (cd /tmp/verifiers/lean4export && lake build lean4export)
+          cp /tmp/verifiers/lean4export/.lake/build/bin/lean4export "$BIN_DIR/lean4export"
+      - name: Build Drypoint and drypoint-cli
+        run: |
+          lake exe cache get
+          lake build Drypoint
+          cargo build --release -p drypoint-cli
+      - name: Run unanimous 5-kernel --paranoid verification and Landlock confinement test
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.local/drypoint-kernels:$PATH"
+          tmp_dir="$(mktemp -d)"
+          cat > "$tmp_dir/metrics.json" <<'EOF'
+          {
+            "measured_spectral_bound": 0.005,
+            "eta_spectral_max": 0.05,
+            "measured_anchor_kl": 0.0012,
+            "kl_budget": 0.003362,
+            "null_space_residual": 0.0,
+            "eps_null_max": 0.00001,
+            "max_logit_shift": 0.04,
+            "eps_logit_inf_max": 0.082,
+            "evalue_product": 1.0,
+            "evalue_alpha": 0.05
+          }
+          EOF
+          ./target/release/drypoint generate-solution --metrics "$tmp_dir/metrics.json" --strict-logit --include-evalue --out "$tmp_dir/Solution.lean"
+          ./target/release/drypoint keygen --out "$tmp_dir/witness.key"
+          ./target/release/drypoint check \
+            --project . \
+            --comparator comparator.json \
+            --solution "$tmp_dir/Solution.lean" \
+            --challenge Drypoint/Challenge.lean \
+            --theorem Drypoint.Solution.candidate_commit_safe \
+            --theorem Drypoint.Solution.candidate_commit_strict \
+            --theorem Drypoint.Solution.candidate_evalue_safe \
+            --canary-theorem Drypoint.Solution.candidate_rejects_bad_canary \
+            --paranoid \
+            --dev-allow-unconfined \
+            --enforce-landlock \
+            --sign-key "$tmp_dir/witness.key" \
+            --out-attestation "$tmp_dir/paranoid_attestation.json"
+          ./target/release/drypoint verify-attestation --file "$tmp_dir/paranoid_attestation.json" --profile paranoid
+
+          # Verify Landlock ABI >= 4 & EACCES pre-flight canary enforcement on Linux runner
+          ./target/release/drypoint sandbox-check --canary-path /etc/drypoint_canary_forbidden
+          ./target/release/drypoint sandbox-exec --ro /usr --ro /bin --ro /lib --ro /lib64 --ro /etc --rw "$tmp_dir" --canary-path /tmp/drypoint_canary_forbidden -- /bin/true
+
   lean-extensions:
-    name: Lean Extensions (FloatLib & LeanCert)
+    name: Lean Extensions (FloatLib, LeanCert & TorchLean)
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     steps:
@@ -81,6 +187,14 @@ jobs:
         run: |
           curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Cache extension Lake builds
+        uses: actions/cache@v4
+        with:
+          path: |
+            extensions/floatlib/.lake
+            extensions/leancert/.lake
+            extensions/torchlean/.lake
+          key: ext-lake-v4.36.0-${{ hashFiles('extensions/**/lakefile.toml', 'extensions/**/Drypoint*.lean') }}
       - name: Build FloatLib extension
         working-directory: extensions/floatlib
         run: |
@@ -91,3 +205,8 @@ jobs:
         run: |
           lake exe cache get || true
           lake build DrypointCert
+      - name: Build TorchLean extension
+        working-directory: extensions/torchlean
+        run: |
+          lake exe cache get || true
+          lake build DrypointTorch

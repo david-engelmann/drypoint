@@ -7,8 +7,8 @@ Named after Albrecht Dürer's signature intaglio technique—a needle incising t
 ## Architecture
 
 - **Pure Lean 4.36.0 + Mathlib `v4.36.0` (`Drypoint/`)**: 12 zero-`sorry` modules using only the three standard Lean axioms (`propext`, `Quot.sound`, `Classical.choice`).
-- **Isolated Lean Extensions (`extensions/`)**: Optional `v4.36.0` sub-workspaces bridging `FloatLib` (`float_decide`), `LeanCert` (`trust := kernel`), and `TorchLean` without injecting `@[extern]` or C FFI into the pure `Drypoint` core.
-- **Rust Paranoid Gate (`drypoint-gate`, `drypoint-cli`, `drypoint`)**: Pure Rust (`edition = "2024"`), comment- and string-aware Lean token scanner, Binary32 `CommitEnvelope` & e-value verifier, Linux Landlock `ABI >= 4` + `bwrap` runner (zero `--best-effort` fallbacks), 5-kernel `--paranoid` replay (`lean4_official`, `nanoda`, `lean4lean`, `con-leche`, `con-ron`), Ed25519 `LeanParanoid` witness attestations, and `Pantograph` + `Loogle` MCTS repair hooks.
+- **Isolated Lean Extensions (`extensions/`)**: `v4.36.0` sub-workspaces bridging `FloatLib` (`float_decide`), `LeanCert` (`trust := kernel`), and `TorchLean` (`TorchLean.Verify.Tensor`) without injecting `@[extern]` or C FFI into the pure `Drypoint` core.
+- **Rust Paranoid Gate (`drypoint-gate`, `drypoint-cli`, `drypoint`)**: Pure Rust (`edition = "2024"`), comment- and string-aware Lean token scanner, Binary32 `CommitEnvelope` & e-value verifier, Linux Landlock `ABI >= 4` + `bwrap` confinement (`sandbox-exec` + `--enforce-landlock`, zero `--best-effort` fallbacks), 5-kernel `.olean`/`lean4export` `--paranoid` replay (`lean4_official`, `nanoda`, `lean4lean`, `con-leche`, `con-ron`), Ed25519 `LeanParanoid` witness attestations, and `PantographSession` + `Loogle` + `OpenAiCompatProver` MCTS repair hooks.
 
 ## Lean 4.36.0 Library (`Drypoint/`)
 
@@ -45,18 +45,24 @@ cargo test --workspace --locked
 cargo deny check advisories bans licenses sources
 ```
 
-Run the CLI:
+Run the CLI (5-kernel paranoid replay, Landlock confinement, or MCTS proving):
 
 ```bash
-cargo run -p drypoint-cli -- audit-lean --file Drypoint/Challenge.lean
-cargo run -p drypoint-cli -- audit-comparator --file comparator.json --profile paranoid
-cargo run -p drypoint-cli -- check \
+drypoint audit-lean --file Drypoint/Challenge.lean
+drypoint audit-comparator --file comparator.json --profile paranoid
+drypoint check \
   --project . \
   --comparator comparator.json \
-  --solution Drypoint/Challenge.lean \
-  --theorem Drypoint.Gate.reference_candidate_safe \
-  --canary-theorem Drypoint.Gate.specification_rejects_bad_canary \
+  --solution Solution.lean \
+  --theorem Drypoint.Solution.candidate_commit_safe \
+  --canary-theorem Drypoint.Solution.candidate_rejects_bad_canary \
   --paranoid
+drypoint prove \
+  --project . \
+  --theorem my_thm \
+  --goal "theorem my_thm : (1 : Nat) + 1 = 2" \
+  --endpoint 127.0.0.1:8000 \
+  --model Goedel-Prover-V2-8B
 ```
 
 ## Downstream Consumption (`lakefile.toml` & `Cargo.toml`)
@@ -67,14 +73,14 @@ Pin `drypoint` in Lake:
 [[require]]
 name = "drypoint"
 git = "https://github.com/david-engelmann/drypoint.git"
-rev = "v0.1.0"
+rev = "v0.2.0"
 ```
 
 And in Cargo:
 
 ```toml
 [dependencies]
-drypoint-gate = "0.1"
+drypoint-gate = "0.2"
 ```
 
 ## License

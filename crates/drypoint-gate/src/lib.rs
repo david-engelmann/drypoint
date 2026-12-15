@@ -42,15 +42,17 @@ pub use envelope::{
 };
 pub use error::DrypointError;
 pub use kernel::{
-    KernelBinaryPaths, KernelVerdict, ParanoidReport, ParanoidRunConfig, parse_print_axioms_output,
-    render_nanoda_config_json, run_paranoid_verification,
+    KernelBinaryPaths, KernelVerdict, ParanoidReport, ParanoidRunConfig, compile_solution_olean,
+    parse_print_axioms_output, query_lake_lean_path, render_nanoda_config_json,
+    run_paranoid_verification,
 };
 pub use lexer::{
     AuditPolicy, MAX_LEAN_TOKENS, StaticAuditResult, audit_lean_source, audit_solution_source,
 };
 pub use prover::{
-    LoogleIndex, MctsProver, MctsSearchConfig, PantographRequest, PantographResponse, PremiseEntry,
-    ProofSearchResult, ProverBackend, SubprocessPantographEnv, TacticEnv,
+    LoogleIndex, MctsProver, MctsSearchConfig, OpenAiCompatProver, PantographRequest,
+    PantographResponse, PantographSession, PremiseEntry, ProofSearchResult, ProverBackend,
+    SubprocessLeanEnv, SubprocessPantographEnv, TacticEnv, extract_lean_code_blocks,
 };
 pub use sandbox::{
     BwrapCommandSpec, ConfinementMode, MIN_LANDLOCK_ABI, apply_landlock_ruleset,
