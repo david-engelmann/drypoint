@@ -1,7 +1,7 @@
 {
   "lean_version": "leanprover/lean4:v4.36.0",
   "challenge_module": "Drypoint.Challenge",
-  "solution_module": "Drypoint.Solution",
+  "solution_module": "DrypointSolution",
   "paranoid": true,
   "permitted_axioms": [
     "propext",

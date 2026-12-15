@@ -96,7 +96,7 @@ enum Commands {
         challenge: Option<PathBuf>,
         #[arg(long, default_value = "Drypoint.Challenge")]
         challenge_module: String,
-        #[arg(long, default_value = "Drypoint.Solution")]
+        #[arg(long, default_value = "DrypointSolution")]
         solution_module: String,
         #[arg(long = "theorem", required = true)]
         theorems: Vec<String>,

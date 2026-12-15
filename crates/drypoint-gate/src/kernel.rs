@@ -776,6 +776,27 @@ pub fn run_paranoid_verification(cfg: &ParanoidRunConfig) -> Result<ParanoidRepo
         let dir = tempfile::tempdir_in(&cfg.project_dir)?;
         compile_solution_olean(cfg, lake_bin, &solution_src, dir.path())?;
         let lake_env = query_lake_env(cfg, lake_bin)?;
+        // If solution_module shares a top-level namespace (e.g. `Drypoint.Solution`), mirror sibling
+        // .olean files from matching search-path entries so Lean.findOLean does not shadow them.
+        if let Some((top_ns, _)) = cfg.solution_module.split_once('.') {
+            let ns_dir = dir.path().join(top_ns);
+            if ns_dir.is_dir() {
+                for lp_entry in std::env::split_paths(&lake_env.lean_path) {
+                    let existing_ns = lp_entry.join(top_ns);
+                    if existing_ns.is_dir()
+                        && let Ok(entries) = fs::read_dir(&existing_ns)
+                    {
+                        for entry in entries.flatten() {
+                            let src = entry.path();
+                            let dst = ns_dir.join(entry.file_name());
+                            if !dst.exists() && src.is_file() {
+                                let _ = fs::copy(&src, &dst);
+                            }
+                        }
+                    }
+                }
+            }
+        }
         Some((dir, lake_env))
     } else {
         None
