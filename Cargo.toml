@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/drypoint",
+    "crates/drypoint-gate",
+    "crates/drypoint-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/david-engelmann/drypoint"
+authors = ["David Engelmann"]
+rust-version = "1.85"

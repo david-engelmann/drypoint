@@ -1,0 +1,23 @@
+[package]
+name = "drypoint-gate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+readme = "../../README.md"
+keywords = ["lean4", "formal-verification", "ai-safety", "sandbox", "ed25519"]
+categories = ["science", "cryptography", "development-tools"]
+description = "Fail-closed Lean 4.36.0 static AST gate, multi-kernel paranoid verifier, Landlock/bwrap sandbox, and Ed25519 witness attestation"
+
+[dependencies]
+blake3 = { version = "1.8", default-features = false, features = ["std", "pure"] }
+ed25519-dalek = "3.0"
+getrandom = "0.4"
+hex = "0.4"
+libc = "0.2"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tempfile = "3.27"
+thiserror = "2.0"

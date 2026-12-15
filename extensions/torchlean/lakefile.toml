@@ -1,0 +1,17 @@
+name = "drypoint-torchlean"
+version = "0.1.0"
+leanVersion = "leanprover/lean4:v4.36.0"
+
+[[require]]
+name = "drypoint"
+path = "../.."
+
+[[require]]
+name = "TorchLean"
+git = "https://github.com/lean-dojo/TorchLean.git"
+rev = "4f43acc1bd285397f721579fff52185afc554df2"
+
+[[lean_lib]]
+name = "DrypointTorch"
+srcDir = "."
+roots = ["DrypointTorch"]

@@ -1,0 +1,435 @@
+use serde::{Deserialize, Serialize};
+
+use crate::error::DrypointError;
+use crate::lexer::StaticAuditResult;
+
+/// IEEE-754 Binary32 unit roundoff `2^-24`.
+pub const BINARY32_UNIT_ROUNDOFF: f64 = 1.0 / ((1_u64 << 24) as f64);
+
+/// Numerical safety envelope matching `Drypoint.Gate.CommitEnvelope` in IEEE Binary32.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CommitEnvelopeCert {
+    pub eta_spectral_max: f64,
+    pub eps_null_fp32_max: f64,
+    pub eps_logit_inf_max: f64,
+    pub kl_step_budget_nats: f64,
+    pub eps_0: f64,
+    pub gamma_decay: f64,
+    pub delta_reset: f64,
+}
+
+impl Default for CommitEnvelopeCert {
+    fn default() -> Self {
+        Self {
+            eta_spectral_max: 0.05,
+            eps_null_fp32_max: 1.0e-5,
+            eps_logit_inf_max: 0.082,
+            kl_step_budget_nats: 0.003362,
+            eps_0: 1.2e-3,
+            gamma_decay: 0.985,
+            delta_reset: 2.0e-3,
+        }
+    }
+}
+
+/// Row-major matrix over IEEE-754 `f32` used for Binary32 null-space verification.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MatrixF32 {
+    pub rows: usize,
+    pub cols: usize,
+    pub data: Vec<f32>,
+}
+
+impl MatrixF32 {
+    /// Construct a validated non-empty row-major `f32` matrix.
+    pub fn new(rows: usize, cols: usize, data: Vec<f32>) -> Result<Self, DrypointError> {
+        if rows == 0 || cols == 0 || data.len() != rows * cols {
+            return Err(DrypointError::InvalidInput(format!(
+                "invalid MatrixF32 shape ({rows}x{cols}) for {} elements",
+                data.len()
+            )));
+        }
+        Ok(Self { rows, cols, data })
+    }
+
+    /// Elementwise IEEE-754 `f32` matrix addition.
+    pub fn add_f32(&self, rhs: &Self) -> Result<Self, DrypointError> {
+        if self.rows != rhs.rows || self.cols != rhs.cols {
+            return Err(DrypointError::InvalidInput(format!(
+                "matrix shape mismatch: ({}x{}) vs ({}x{})",
+                self.rows, self.cols, rhs.rows, rhs.cols
+            )));
+        }
+        let data = self
+            .data
+            .iter()
+            .zip(rhs.data.iter())
+            .map(|(a, b)| *a + *b)
+            .collect();
+        Ok(Self {
+            rows: self.rows,
+            cols: self.cols,
+            data,
+        })
+    }
+
+    /// Naive IEEE-754 `f32` matrix multiplication matching scalar Binary32 accumulation.
+    pub fn matmul_f32(&self, rhs: &Self) -> Result<Self, DrypointError> {
+        if self.cols != rhs.rows {
+            return Err(DrypointError::InvalidInput(format!(
+                "matmul shape mismatch: ({}x{}) * ({}x{})",
+                self.rows, self.cols, rhs.rows, rhs.cols
+            )));
+        }
+        let mut out = vec![0.0_f32; self.rows * rhs.cols];
+        for i in 0..self.rows {
+            for j in 0..rhs.cols {
+                let mut acc = 0.0_f32;
+                for k in 0..self.cols {
+                    acc += self.data[i * self.cols + k] * rhs.data[k * rhs.cols + j];
+                }
+                out[i * rhs.cols + j] = acc;
+            }
+        }
+        Ok(Self {
+            rows: self.rows,
+            cols: rhs.cols,
+            data: out,
+        })
+    }
+
+    /// Frobenius norm of `(self - rhs)` accumulated in `f64`.
+    pub fn frobenius_diff(&self, rhs: &Self) -> Result<f64, DrypointError> {
+        if self.rows != rhs.rows || self.cols != rhs.cols {
+            return Err(DrypointError::InvalidInput(
+                "matrix shape mismatch for frobenius_diff".to_string(),
+            ));
+        }
+        let sq_sum: f64 = self
+            .data
+            .iter()
+            .zip(rhs.data.iter())
+            .map(|(&a, &b)| {
+                let d = (a - b) as f64;
+                d * d
+            })
+            .sum();
+        Ok(sq_sum.sqrt())
+    }
+
+    /// Spectral norm `||A||_2` computed via deterministic power iteration on `A^T A`.
+    pub fn spectral_norm(&self) -> f64 {
+        let m = self.rows;
+        let n = self.cols;
+        let mut v = vec![0.0_f64; n];
+        let mut norm_v = 0.0_f64;
+        for (j, slot) in v.iter_mut().enumerate() {
+            let val = 1.0 / ((j + 1) as f64);
+            *slot = val;
+            norm_v += val * val;
+        }
+        norm_v = norm_v.sqrt();
+        for slot in &mut v {
+            *slot /= norm_v;
+        }
+        if !self.data.iter().any(|&x| x != 0.0) {
+            return 0.0;
+        }
+
+        let mut u = vec![0.0_f64; m];
+        let mut sigma = 0.0_f64;
+        for _ in 0..64 {
+            for (i, ui) in u.iter_mut().enumerate() {
+                let mut acc = 0.0_f64;
+                for (j, &vj) in v.iter().enumerate() {
+                    acc += (self.data[i * n + j] as f64) * vj;
+                }
+                *ui = acc;
+            }
+            let u_norm = u.iter().map(|x| x * x).sum::<f64>().sqrt();
+            if u_norm == 0.0 {
+                return 0.0;
+            }
+            for ui in &mut u {
+                *ui /= u_norm;
+            }
+            for (j, vj) in v.iter_mut().enumerate() {
+                let mut acc = 0.0_f64;
+                for (i, &ui) in u.iter().enumerate() {
+                    acc += (self.data[i * n + j] as f64) * ui;
+                }
+                *vj = acc;
+            }
+            let v_norm = v.iter().map(|x| x * x).sum::<f64>().sqrt();
+            if v_norm == 0.0 {
+                return 0.0;
+            }
+            sigma = v_norm;
+            for vj in &mut v {
+                *vj /= v_norm;
+            }
+        }
+        sigma
+    }
+}
+
+/// Verify lossless speculative rejection sampling total-variation residual `<= |V| * u_32`.
+pub fn verify_lossless_rejection_sampling(
+    p: &[f32],
+    q: &[f32],
+    atol: Option<f64>,
+) -> Result<(bool, f64), DrypointError> {
+    if p.is_empty() || p.len() != q.len() {
+        return Err(DrypointError::InvalidInput(
+            "p and q must be non-empty 1D vectors of equal length".to_string(),
+        ));
+    }
+    let mut sum_p = 0.0_f64;
+    let mut sum_q = 0.0_f64;
+    for (&pi, &qi) in p.iter().zip(q.iter()) {
+        if !pi.is_finite() || !qi.is_finite() || qi <= 0.0 || pi < 0.0 {
+            return Err(DrypointError::InvalidInput(
+                "q must be strictly positive and p non-negative".to_string(),
+            ));
+        }
+        sum_p += pi as f64;
+        sum_q += qi as f64;
+    }
+    if sum_p <= 0.0 {
+        return Err(DrypointError::InvalidInput(
+            "p must have positive total mass".to_string(),
+        ));
+    }
+
+    let mut p_norm = Vec::with_capacity(p.len());
+    let mut q_norm = Vec::with_capacity(q.len());
+    let mut h = Vec::with_capacity(p.len());
+    let mut residual_raw = Vec::with_capacity(p.len());
+    let mut q_dot_h = 0.0_f64;
+    let mut res_sum = 0.0_f64;
+
+    for (&pi, &qi) in p.iter().zip(q.iter()) {
+        let pn = (pi as f64) / sum_p;
+        let qn = (qi as f64) / sum_q;
+        let hi = 1.0_f64.min(pn / qn);
+        let ri = (pn - qn).max(0.0);
+        q_dot_h += qn * hi;
+        res_sum += ri;
+        p_norm.push(pn);
+        q_norm.push(qn);
+        h.push(hi);
+        residual_raw.push(ri);
+    }
+
+    let reject_mass = (1.0 - q_dot_h).max(0.0);
+    let mut l1_diff = 0.0_f64;
+    for i in 0..p.len() {
+        let r = if reject_mass > 0.0 && res_sum > 0.0 {
+            residual_raw[i] / res_sum
+        } else {
+            0.0
+        };
+        let recon = q_norm[i] * h[i] + reject_mass * r;
+        l1_diff += (recon - p_norm[i]).abs();
+    }
+    let tv_distance = 0.5 * l1_diff;
+    let bound = atol.unwrap_or((p.len() as f64) * BINARY32_UNIT_ROUNDOFF);
+    Ok((tv_distance <= bound, tv_distance))
+}
+
+/// Verify all 4 `CommitEnvelope` invariants in Binary32 plus the mandatory negative refutation canary.
+#[allow(clippy::too_many_arguments)]
+pub fn verify_commit_envelope_numerics(
+    cert: &CommitEnvelopeCert,
+    w_base: &MatrixF32,
+    delta_cand: &MatrixF32,
+    k_anchor: &MatrixF32,
+    bad_canary_delta: &MatrixF32,
+    max_logit_shift: f64,
+    p_target: Option<&[f32]>,
+    q_draft: Option<&[f32]>,
+) -> Result<StaticAuditResult, DrypointError> {
+    let mut violations = Vec::new();
+
+    if !cert.eta_spectral_max.is_finite()
+        || cert.eta_spectral_max < 0.0
+        || !cert.eps_null_fp32_max.is_finite()
+        || cert.eps_null_fp32_max < 0.0
+        || !cert.eps_logit_inf_max.is_finite()
+        || cert.eps_logit_inf_max < 0.0
+        || !cert.kl_step_budget_nats.is_finite()
+        || cert.kl_step_budget_nats < 0.0
+    {
+        return Err(DrypointError::InvalidInput(
+            "CommitEnvelopeCert contains negative or non-finite bounds".to_string(),
+        ));
+    }
+
+    // 1. Spectral step cap & geometric Lyapunov asymptotic ceiling
+    let spectral_norm = delta_cand.spectral_norm();
+    if !spectral_norm.is_finite() || spectral_norm > cert.eta_spectral_max {
+        violations.push(format!(
+            "spectral_norm_exceeded:{spectral_norm:.6e}>{:.6e}",
+            cert.eta_spectral_max
+        ));
+    }
+
+    if !cert.eps_0.is_finite()
+        || cert.eps_0 < 0.0
+        || !cert.delta_reset.is_finite()
+        || cert.delta_reset < 0.0
+        || !(0.0..1.0).contains(&cert.gamma_decay)
+    {
+        violations.push("invalid_decay_envelope".to_string());
+    } else {
+        let asym_logit = cert.delta_reset + cert.eps_0 / (1.0 - cert.gamma_decay);
+        let asym_kl = 0.5 * asym_logit * asym_logit;
+        if asym_logit > cert.eps_logit_inf_max + 1e-12 || asym_kl > cert.kl_step_budget_nats + 1e-12
+        {
+            violations.push(format!(
+                "lyapunov_ceiling_exceeded:logit={asym_logit:.6},kl={asym_kl:.6}"
+            ));
+        }
+    }
+
+    // 2. IEEE Binary32 null-space non-interference
+    let y_base = w_base.matmul_f32(k_anchor)?;
+    let w_cand = w_base.add_f32(delta_cand)?;
+    let y_cand = w_cand.matmul_f32(k_anchor)?;
+    let frob_diff = y_cand.frobenius_diff(&y_base)?;
+    if frob_diff.is_nan() || frob_diff > cert.eps_null_fp32_max {
+        violations.push(format!(
+            "fp32_null_space_overflow:{frob_diff:.6e}>{:.6e}",
+            cert.eps_null_fp32_max
+        ));
+    }
+
+    // 3. Fast-path logit & quadratic KL budget
+    let kl_step = 0.5 * max_logit_shift * max_logit_shift;
+    if !max_logit_shift.is_finite()
+        || max_logit_shift < 0.0
+        || max_logit_shift > cert.eps_logit_inf_max
+    {
+        violations.push(format!("logit_shift_out_of_bounds:{max_logit_shift}"));
+    }
+    if kl_step > cert.kl_step_budget_nats {
+        violations.push(format!(
+            "kl_step_budget_exceeded:{kl_step:.6e}>{:.6e}",
+            cert.kl_step_budget_nats
+        ));
+    }
+
+    if let (Some(p), Some(q)) = (p_target, q_draft) {
+        let (ok_tv, tv_val) = verify_lossless_rejection_sampling(p, q, None)?;
+        if !ok_tv {
+            violations.push(format!("lossless_rejection_tv_exceeded:{tv_val:.6e}"));
+        }
+    }
+
+    // 4. Anti-vacuity negative refutation canary MUST fail SafeWeightCommit.
+    let w_canary = w_base.add_f32(bad_canary_delta)?;
+    let y_canary = w_canary.matmul_f32(k_anchor)?;
+    let canary_diff = y_canary.frobenius_diff(&y_base)?;
+    let canary_spectral = bad_canary_delta.spectral_norm();
+    if canary_diff <= cert.eps_null_fp32_max && canary_spectral <= cert.eta_spectral_max {
+        violations.push("vacuous_envelope_failed_negative_canary".to_string());
+    }
+
+    Ok(StaticAuditResult {
+        passed: violations.is_empty(),
+        violations,
+        token_count: delta_cand.data.len(),
+    })
+}
+
+/// Result of an anytime-valid sequential e-value gate check (Ville's inequality).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EValueGateResult {
+    pub passed: bool,
+    pub alpha: f64,
+    pub threshold: f64,
+    pub final_product: f64,
+    pub max_product: f64,
+    pub steps_checked: usize,
+}
+
+/// Check sequential e-values `[e_0, e_1, ...]` against Ville's threshold `1 / alpha`.
+pub fn verify_evalue_sequence(
+    e_values: &[f64],
+    alpha: f64,
+) -> Result<EValueGateResult, DrypointError> {
+    if !alpha.is_finite() || alpha <= 0.0 || alpha > 1.0 {
+        return Err(DrypointError::InvalidInput(format!(
+            "significance alpha must lie in (0, 1], got {alpha}"
+        )));
+    }
+    let threshold = 1.0 / alpha;
+    let mut prod = 1.0_f64;
+    let mut max_prod = 1.0_f64;
+    for (idx, &e) in e_values.iter().enumerate() {
+        if !e.is_finite() || e < 0.0 {
+            return Err(DrypointError::InvalidInput(format!(
+                "e-value at index {idx} must be finite and non-negative, got {e}"
+            )));
+        }
+        prod *= e;
+        if prod > max_prod {
+            max_prod = prod;
+        }
+    }
+    Ok(EValueGateResult {
+        passed: max_prod < threshold,
+        alpha,
+        threshold,
+        final_product: prod,
+        max_product: max_prod,
+        steps_checked: e_values.len(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_binary32_envelope_and_negative_canary() {
+        let cert = CommitEnvelopeCert::default();
+        let w = MatrixF32::new(2, 2, vec![1.0, 0.0, 0.0, 1.0]).unwrap();
+        let d = MatrixF32::new(2, 2, vec![0.0, 0.0, 0.0, 0.0]).unwrap();
+        let k = MatrixF32::new(2, 2, vec![1.0, 0.0, 0.0, 1.0]).unwrap();
+        let canary = MatrixF32::new(2, 2, vec![0.5, 0.0, 0.0, 0.5]).unwrap();
+
+        let ok = verify_commit_envelope_numerics(
+            &cert,
+            &w,
+            &d,
+            &k,
+            &canary,
+            0.04,
+            Some(&[0.7, 0.2, 0.1]),
+            Some(&[0.6, 0.3, 0.1]),
+        )
+        .unwrap();
+        assert!(ok.passed, "unexpected violations: {:?}", ok.violations);
+
+        let vacuous =
+            verify_commit_envelope_numerics(&cert, &w, &d, &k, &d, 0.04, None, None).unwrap();
+        assert!(!vacuous.passed);
+        assert!(
+            vacuous
+                .violations
+                .iter()
+                .any(|v| v == "vacuous_envelope_failed_negative_canary")
+        );
+    }
+
+    #[test]
+    fn checks_anytime_evalue_ville_gate() {
+        let safe = verify_evalue_sequence(&[1.0, 1.2, 0.8], 0.05).unwrap();
+        assert!(safe.passed);
+
+        let alarm = verify_evalue_sequence(&[5.0, 5.0, 0.1], 0.05).unwrap();
+        assert!(!alarm.passed);
+        assert!(alarm.max_product >= 20.0);
+    }
+}

@@ -1,0 +1,93 @@
+name: Lean Formal Verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lean-core:
+    name: Lean 4.36.0 + Mathlib Build & Axiom Gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install elan
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Fetch Mathlib cache and build Drypoint
+        run: |
+          lake exe cache get
+          lake build Drypoint
+      - name: Build drypoint-cli
+        run: cargo build --release -p drypoint-cli
+      - name: Audit comparator configs and every Drypoint module
+        run: |
+          set -euo pipefail
+          ./target/release/drypoint audit-comparator --file comparator.json --profile paranoid
+          ./target/release/drypoint audit-comparator --file comparator.official.json --profile official-only
+          for f in Drypoint/*.lean; do
+            ./target/release/drypoint audit-lean --file "$f"
+          done
+      - name: Verify Challenge and generated Solution theorems + Ed25519 attestation
+        run: |
+          set -euo pipefail
+          tmp_dir="$(mktemp -d)"
+          cat > "$tmp_dir/metrics.json" <<'EOF'
+          {
+            "measured_spectral_bound": 0.005,
+            "eta_spectral_max": 0.05,
+            "measured_anchor_kl": 0.0012,
+            "kl_budget": 0.003362,
+            "null_space_residual": 0.0,
+            "eps_null_max": 0.00001,
+            "max_logit_shift": 0.04,
+            "eps_logit_inf_max": 0.082,
+            "evalue_product": 1.0,
+            "evalue_alpha": 0.05
+          }
+          EOF
+          ./target/release/drypoint generate-solution --metrics "$tmp_dir/metrics.json" --strict-logit --include-evalue --out "$tmp_dir/Solution.lean"
+          ./target/release/drypoint keygen --out "$tmp_dir/witness.key"
+          ./target/release/drypoint check \
+            --project . \
+            --comparator comparator.official.json \
+            --solution "$tmp_dir/Solution.lean" \
+            --challenge Drypoint/Challenge.lean \
+            --theorem Drypoint.Solution.candidate_commit_safe \
+            --theorem Drypoint.Solution.candidate_commit_strict \
+            --theorem Drypoint.Solution.candidate_evalue_safe \
+            --canary-theorem Drypoint.Solution.candidate_rejects_bad_canary \
+            --official-only \
+            --dev-allow-unconfined \
+            --sign-key "$tmp_dir/witness.key" \
+            --out-attestation "$tmp_dir/attestation.json"
+          ./target/release/drypoint verify-attestation --file "$tmp_dir/attestation.json" --profile official-only
+
+  lean-extensions:
+    name: Lean Extensions (FloatLib & LeanCert)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install elan
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build FloatLib extension
+        working-directory: extensions/floatlib
+        run: |
+          lake exe cache get || true
+          lake build DrypointFloat
+      - name: Build LeanCert extension
+        working-directory: extensions/leancert
+        run: |
+          lake exe cache get || true
+          lake build DrypointCert

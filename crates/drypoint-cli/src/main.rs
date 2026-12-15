@@ -1,0 +1,418 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand, ValueEnum};
+use drypoint_gate::{
+    AuditPolicy, CertificateMetrics, CommitEnvelopeCert, ConfinementMode, DrypointError,
+    KernelBinaryPaths, MAX_LEAN_TOKENS, MatrixF32, ParanoidRunConfig, SignedWitnessAttestation,
+    SolutionGenOptions, VerificationProfile, audit_comparator_config, audit_lean_source,
+    generate_ed25519_signing_key, generate_solution_lean, load_ed25519_signing_key,
+    query_kernel_landlock_abi, reject_best_effort, run_paranoid_verification,
+    run_preflight_eacces_canary, save_ed25519_signing_key, sign_paranoid_attestation,
+    validate_abi_version, verify_commit_envelope_numerics, verify_evalue_sequence,
+    verify_paranoid_attestation,
+};
+use serde::Deserialize;
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum ProfileArg {
+    Paranoid,
+    OfficialOnly,
+}
+
+impl From<ProfileArg> for VerificationProfile {
+    fn from(value: ProfileArg) -> Self {
+        match value {
+            ProfileArg::Paranoid => Self::Paranoid,
+            ProfileArg::OfficialOnly => Self::OfficialOnly,
+        }
+    }
+}
+
+#[derive(Parser)]
+#[command(
+    name = "drypoint",
+    version,
+    about = "Fail-closed Lean 4.36.0 multi-kernel verifier, static gate, and Ed25519 witness signer"
+)]
+struct Cli {
+    /// Explicitly banned flag: passing --best-effort exits immediately with code 2.
+    #[arg(long = "best-effort", hide = true, global = true)]
+    best_effort: bool,
+
+    #[command(subcommand)]
+    command: Option<Commands>,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// Out-of-process comment-aware static AST & token gate on a Lean 4 file.
+    AuditLean {
+        #[arg(long)]
+        file: PathBuf,
+        #[arg(long, default_value_t = MAX_LEAN_TOKENS)]
+        max_tokens: usize,
+        #[arg(long)]
+        allow_axioms: bool,
+    },
+    /// Audit comparator.json for the 3 permitted axioms, compiler bans, and kernel profile.
+    AuditComparator {
+        #[arg(long)]
+        file: PathBuf,
+        #[arg(long, value_enum, default_value_t = ProfileArg::Paranoid)]
+        profile: ProfileArg,
+    },
+    /// Verify IEEE-754 Binary32 CommitEnvelope invariants, negative canary, and optional e-values.
+    VerifyEnvelope {
+        #[arg(long)]
+        input: PathBuf,
+    },
+    /// Generate a static-gate-compliant Solution.lean certificate from JSON metrics.
+    GenerateSolution {
+        #[arg(long)]
+        metrics: PathBuf,
+        #[arg(long)]
+        out: Option<PathBuf>,
+        #[arg(long)]
+        strict_logit: bool,
+        #[arg(long)]
+        include_evalue: bool,
+        #[arg(long, default_value = "Drypoint.Challenge")]
+        challenge_module: String,
+        #[arg(long, default_value = "Drypoint.Solution")]
+        solution_namespace: String,
+    },
+    /// Run static gate, comparator audit, anti-vacuity canary, and confined kernel replay.
+    Check {
+        #[arg(long)]
+        project: PathBuf,
+        #[arg(long)]
+        comparator: PathBuf,
+        #[arg(long)]
+        solution: PathBuf,
+        #[arg(long)]
+        challenge: Option<PathBuf>,
+        #[arg(long, default_value = "Drypoint.Challenge")]
+        challenge_module: String,
+        #[arg(long, default_value = "Drypoint.Solution")]
+        solution_module: String,
+        #[arg(long = "theorem", required = true)]
+        theorems: Vec<String>,
+        #[arg(long)]
+        canary_theorem: Option<String>,
+        #[arg(long)]
+        paranoid: bool,
+        #[arg(long)]
+        official_only: bool,
+        #[arg(long)]
+        dev_allow_unconfined: bool,
+        #[arg(long)]
+        sign_key: Option<PathBuf>,
+        #[arg(long, default_value = "drypoint-witness-1")]
+        witness_id: String,
+        #[arg(long)]
+        artifact_digest: Option<String>,
+        #[arg(long)]
+        out_attestation: Option<PathBuf>,
+    },
+    /// Verify an Ed25519 LeanParanoid witness attestation JSON file.
+    VerifyAttestation {
+        #[arg(long)]
+        file: PathBuf,
+        #[arg(long)]
+        pubkey_hex: Option<String>,
+        #[arg(long, value_enum, default_value_t = ProfileArg::Paranoid)]
+        profile: ProfileArg,
+    },
+    /// Generate a fresh Ed25519 witness signing keypair (mode 0600 on Unix).
+    Keygen {
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Verify Landlock ABI >= 4 and pre-flight EACCES canary enforcement.
+    SandboxCheck {
+        #[arg(long)]
+        canary_path: PathBuf,
+    },
+    /// Query the local v4.36.0 Loogle premise index.
+    Loogle {
+        #[arg(long)]
+        query: String,
+        #[arg(long, default_value_t = 5)]
+        limit: usize,
+    },
+}
+
+#[derive(Debug, Deserialize)]
+struct EnvelopeCheckInput {
+    cert: CommitEnvelopeCert,
+    w_base: MatrixF32,
+    delta_cand: MatrixF32,
+    k_anchor: MatrixF32,
+    bad_canary_delta: MatrixF32,
+    max_logit_shift: f64,
+    p_target: Option<Vec<f32>>,
+    q_draft: Option<Vec<f32>>,
+    e_values: Option<Vec<f64>>,
+    e_alpha: Option<f64>,
+}
+
+fn write_pretty_file(path: &Path, value: &impl serde::Serialize) -> Result<(), DrypointError> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
+    let text = serde_json::to_string_pretty(value)? + "\n";
+    fs::write(path, text.as_bytes())?;
+    Ok(())
+}
+
+fn run(cli: Cli) -> Result<(), DrypointError> {
+    reject_best_effort(cli.best_effort)?;
+    let Some(cmd) = cli.command else {
+        return Err(DrypointError::InvalidInput(
+            "missing subcommand".to_string(),
+        ));
+    };
+
+    match cmd {
+        Commands::AuditLean {
+            file,
+            max_tokens,
+            allow_axioms,
+        } => {
+            if !file.is_file() {
+                return Err(DrypointError::NotFound(format!(
+                    "Lean file not found: {}",
+                    file.display()
+                )));
+            }
+            let src = fs::read_to_string(&file)?;
+            let res = audit_lean_source(
+                &src,
+                &AuditPolicy {
+                    max_tokens,
+                    allow_axioms_decl: allow_axioms,
+                    forbid_opaque: true,
+                },
+            );
+            println!("{}", serde_json::to_string_pretty(&res)?);
+            if !res.passed {
+                return Err(DrypointError::StaticGate(res.violations.join(", ")));
+            }
+        }
+        Commands::AuditComparator { file, profile } => {
+            let res = audit_comparator_config(&file, profile.into())?;
+            println!("{}", serde_json::to_string_pretty(&res)?);
+            if !res.passed {
+                return Err(DrypointError::ComparatorAudit(res.violations.join(", ")));
+            }
+        }
+        Commands::VerifyEnvelope { input } => {
+            let raw = fs::read_to_string(&input)?;
+            let payload: EnvelopeCheckInput = serde_json::from_str(&raw)?;
+            let res = verify_commit_envelope_numerics(
+                &payload.cert,
+                &payload.w_base,
+                &payload.delta_cand,
+                &payload.k_anchor,
+                &payload.bad_canary_delta,
+                payload.max_logit_shift,
+                payload.p_target.as_deref(),
+                payload.q_draft.as_deref(),
+            )?;
+            let e_res = match (&payload.e_values, payload.e_alpha) {
+                (Some(vals), Some(alpha)) => Some(verify_evalue_sequence(vals, alpha)?),
+                (Some(vals), None) => Some(verify_evalue_sequence(vals, 0.05)?),
+                (None, _) => None,
+            };
+            let passed = res.passed && e_res.as_ref().is_none_or(|e| e.passed);
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "passed": passed,
+                    "envelope": res,
+                    "evalue_gate": e_res,
+                }))?
+            );
+            if !passed {
+                return Err(DrypointError::InvalidInput(
+                    "numerical CommitEnvelope or e-value gate failed".to_string(),
+                ));
+            }
+        }
+        Commands::GenerateSolution {
+            metrics,
+            out,
+            strict_logit,
+            include_evalue,
+            challenge_module,
+            solution_namespace,
+        } => {
+            let raw = fs::read_to_string(&metrics)?;
+            let parsed: CertificateMetrics = serde_json::from_str(&raw)?;
+            let opts = SolutionGenOptions {
+                challenge_module,
+                solution_namespace,
+                strict_logit,
+                include_evalue_gate: include_evalue,
+            };
+            let src = generate_solution_lean(&parsed, &opts, out.as_deref())?;
+            print!("{src}");
+        }
+        Commands::Check {
+            project,
+            comparator,
+            solution,
+            challenge,
+            challenge_module,
+            solution_module,
+            theorems,
+            canary_theorem,
+            paranoid,
+            official_only,
+            dev_allow_unconfined,
+            sign_key,
+            witness_id,
+            artifact_digest,
+            out_attestation,
+        } => {
+            if paranoid && official_only {
+                return Err(DrypointError::InvalidInput(
+                    "cannot pass both --paranoid and --official-only".to_string(),
+                ));
+            }
+            let profile = if official_only {
+                VerificationProfile::OfficialOnly
+            } else {
+                VerificationProfile::Paranoid
+            };
+            let confinement = if dev_allow_unconfined {
+                ConfinementMode::DevUnconfined
+            } else {
+                ConfinementMode::StrictLinux
+            };
+
+            let cfg = ParanoidRunConfig {
+                project_dir: project,
+                comparator_path: comparator,
+                solution_path: solution,
+                challenge_path: challenge,
+                challenge_module,
+                solution_module,
+                theorems,
+                canary_theorem,
+                profile,
+                confinement,
+                audit_policy: AuditPolicy::default(),
+                binaries: KernelBinaryPaths::discover(),
+            };
+
+            let report = run_paranoid_verification(&cfg)?;
+            if let Some(key_path) = sign_key {
+                let sk = load_ed25519_signing_key(&key_path)?;
+                let digest = artifact_digest.unwrap_or_else(|| report.solution_blake3.clone());
+                let att = sign_paranoid_attestation(&witness_id, &sk, &report, &digest)?;
+                if let Some(out_path) = &out_attestation {
+                    write_pretty_file(out_path, &att)?;
+                }
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&serde_json::json!({
+                        "report": report,
+                        "attestation": att,
+                    }))?
+                );
+            } else {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            }
+        }
+        Commands::VerifyAttestation {
+            file,
+            pubkey_hex,
+            profile,
+        } => {
+            let raw = fs::read_to_string(&file)?;
+            let att: SignedWitnessAttestation = serde_json::from_str(&raw)?;
+            verify_paranoid_attestation(&att, pubkey_hex.as_deref(), profile.into())?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "verified": true,
+                    "schema": att.payload.schema,
+                    "witness_id": att.payload.witness_id,
+                    "pubkey_hex": att.pubkey_hex,
+                    "kernels_passed": att.payload.kernels_passed,
+                }))?
+            );
+        }
+        Commands::Keygen { out } => {
+            let sk = generate_ed25519_signing_key()?;
+            save_ed25519_signing_key(&out, &sk)?;
+            let pk_hex = hex::encode(sk.verifying_key().to_bytes());
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "key_path": out,
+                    "pubkey_hex": pk_hex,
+                }))?
+            );
+        }
+        Commands::SandboxCheck { canary_path } => {
+            let abi = validate_abi_version(query_kernel_landlock_abi())?;
+            run_preflight_eacces_canary(&canary_path)?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "landlock_abi": abi,
+                    "canary": "EACCES_OK",
+                }))?
+            );
+        }
+        Commands::Loogle { query, limit } => {
+            let index = drypoint_gate::LoogleIndex::default();
+            let hits = index.lookup(&query, limit);
+            println!("{}", serde_json::to_string_pretty(&hits)?);
+        }
+    }
+
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    match run(cli) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(DrypointError::BestEffortForbidden) => {
+            eprintln!(
+                "drypoint error (BEST_EFFORT_FORBIDDEN): {}",
+                DrypointError::BestEffortForbidden
+            );
+            ExitCode::from(2)
+        }
+        Err(err) => {
+            eprintln!("drypoint error ({}): {err}", err.code());
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn best_effort_flag_is_rejected_with_forbidden_error() {
+        let cli = Cli::try_parse_from([
+            "drypoint",
+            "--best-effort",
+            "loogle",
+            "--query",
+            "lipschitz",
+        ])
+        .unwrap();
+        assert!(matches!(run(cli), Err(DrypointError::BestEffortForbidden)));
+    }
+}

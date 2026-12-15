@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  RUSTDOCFLAGS: -D warnings
+
+jobs:
+  rust:
+    name: Rust Workspace (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Build Rustdoc without warnings
+        run: cargo doc --workspace --no-deps
+      - name: Run Rust test suite
+        run: cargo test --workspace --locked
+      - name: Verify crate packaging metadata
+        run: cargo package -p drypoint-gate --no-verify --allow-dirty
+
+  supply-chain:
+    name: Supply Chain Audit (cargo-deny)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories bans licenses sources
+
+  hygiene:
+    name: Repository Hygiene (Zero Forbidden Paths & ASCII-Only)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify zero forbidden IDE/agent files and ASCII-only paths
+        run: |
+          set -euo pipefail
+          forbidden_re='(^|/)(.agents|.claude|.grok|.opencode|.pi|AGENTS\.md|CLAUDE\.md|GEMINI\.md|GROK\.md)(/|$)'
+          if git ls-files | grep -Eq "$forbidden_re"; then
+            echo "Forbidden IDE/agent path found in tracked files:"
+            git ls-files | grep -E "$forbidden_re"
+            exit 1
+          fi
+          if git ls-files | LC_ALL=C grep -n '[^ -~]'; then
+            echo "Non-ASCII path found in tracked files"
+            exit 1
+          fi

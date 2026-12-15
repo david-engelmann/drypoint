@@ -1,0 +1,17 @@
+name = "drypoint-floatlib"
+version = "0.1.0"
+leanVersion = "leanprover/lean4:v4.36.0"
+
+[[require]]
+name = "drypoint"
+path = "../.."
+
+[[require]]
+name = "floatlib"
+git = "https://github.com/lean-dojo/FloatLib.git"
+rev = "b8cb1416a39d903b42bdef15e0e85a195c1129d9"
+
+[[lean_lib]]
+name = "DrypointFloat"
+srcDir = "."
+roots = ["DrypointFloat"]

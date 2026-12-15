@@ -1,0 +1,15 @@
+[package]
+name = "drypoint"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+readme = "../../README.md"
+keywords = ["lean4", "formal-verification", "ai-safety", "lipschitz", "ed25519"]
+categories = ["science", "cryptography"]
+description = "Lean 4.36.0 proof-carrying ML safety library and paranoid multi-kernel verifier"
+
+[dependencies]
+drypoint-gate = { version = "0.1.0", path = "../drypoint-gate" }

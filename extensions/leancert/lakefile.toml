@@ -1,0 +1,17 @@
+name = "drypoint-leancert"
+version = "0.1.0"
+leanVersion = "leanprover/lean4:v4.36.0"
+
+[[require]]
+name = "drypoint"
+path = "../.."
+
+[[require]]
+name = "leancert"
+git = "https://github.com/alerad/leancert.git"
+rev = "fe6aa4903b16e9b27209deac8a64302abd62e030"
+
+[[lean_lib]]
+name = "DrypointCert"
+srcDir = "."
+roots = ["DrypointCert"]

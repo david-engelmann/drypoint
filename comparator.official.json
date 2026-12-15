@@ -1,0 +1,32 @@
+{
+  "lean_version": "leanprover/lean4:v4.36.0",
+  "challenge_module": "Drypoint.Challenge",
+  "solution_module": "Drypoint.Solution",
+  "paranoid": true,
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ],
+  "forbidden_axioms": [
+    "sorryAx",
+    "Lean.trustCompiler",
+    "Lean.ofReduceBool",
+    "Lean.ofReduceNat"
+  ],
+  "kernels": [
+    "lean4_official"
+  ],
+  "static_lexer": {
+    "max_tokens": 5000000,
+    "reject_commands": [
+      "#eval",
+      "#reduce",
+      "initialize",
+      "builtin_initialize",
+      "@[extern]",
+      "@[implemented_by]",
+      "@[csimp]"
+    ]
+  }
+}
