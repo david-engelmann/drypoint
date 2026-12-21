@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/david-engelmann/drypoint/actions/workflows/ci.yml/badge.svg)](https://github.com/david-engelmann/drypoint/actions/workflows/ci.yml)
 [![Lean Formal Verification](https://github.com/david-engelmann/drypoint/actions/workflows/lean.yml/badge.svg)](https://github.com/david-engelmann/drypoint/actions/workflows/lean.yml)
+[![Crates.io](https://img.shields.io/crates/v/drypoint-gate.svg)](https://crates.io/crates/drypoint-gate)
+[![docs.rs](https://docs.rs/drypoint-gate/badge.svg)](https://docs.rs/drypoint-gate)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Lean 4.36.0](https://img.shields.io/badge/lean-4.36.0-blueviolet.svg)](lean-toolchain)
 [![Rust 1.85+ (2024)](https://img.shields.io/badge/rust-1.85%2B%20(2024)-orange.svg)](Cargo.toml)
@@ -53,6 +55,12 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace --locked
 cargo deny check advisories bans licenses sources
+```
+
+Install the CLI from crates.io:
+
+```bash
+cargo install drypoint-cli
 ```
 
 Run the CLI directly against the checked-in fixtures in [`examples/`](examples/):
