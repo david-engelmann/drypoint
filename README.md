@@ -1,5 +1,11 @@
 # drypoint
 
+[![CI](https://github.com/david-engelmann/drypoint/actions/workflows/ci.yml/badge.svg)](https://github.com/david-engelmann/drypoint/actions/workflows/ci.yml)
+[![Lean Formal Verification](https://github.com/david-engelmann/drypoint/actions/workflows/lean.yml/badge.svg)](https://github.com/david-engelmann/drypoint/actions/workflows/lean.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Lean 4.36.0](https://img.shields.io/badge/lean-4.36.0-blueviolet.svg)](lean-toolchain)
+[![Rust 1.85+ (2024)](https://img.shields.io/badge/rust-1.85%2B%20(2024)-orange.svg)](Cargo.toml)
+
 **drypoint** is a standalone, vendor-neutral **Lean 4.36.0 proof-carrying ML theorem library and fail-closed Rust `--paranoid` multi-kernel verifier**, licensed under **Apache-2.0**.
 
 Named after Albrecht Dürer's signature intaglio technique—a needle incising the copper plate directly—`drypoint` provides a minimal-TCB Lake + Cargo foundation for formally certifying bounded neural weight updates, sequential statistical safety gates, and floating-point null-space invariants.
@@ -40,7 +46,7 @@ lake exe cache get
 lake build Drypoint
 ```
 
-Run the Rust static gate, unit tests, and supply-chain checks:
+Run the Rust static gate, unit/integration tests, and supply-chain checks:
 
 ```bash
 cargo fmt --all -- --check
@@ -49,20 +55,24 @@ cargo test --workspace --locked
 cargo deny check advisories bans licenses sources
 ```
 
-Run the CLI (5-kernel paranoid replay, Landlock confinement, or MCTS proving):
+Run the CLI directly against the checked-in fixtures in [`examples/`](examples/):
 
 ```bash
 drypoint audit-lean --file Drypoint/Challenge.lean
 drypoint audit-comparator --file comparator.json --profile paranoid
 drypoint digest --path ./adapter
-drypoint verify-measured-tv --input tv_check.json
-drypoint generate-solution --metrics tv_metrics.json --measured-tv --out MeasuredSolution.lean
+drypoint verify-measured-tv --input examples/verify_measured_tv_input.json
+drypoint generate-solution --metrics examples/metrics_v02.json --strict-logit --include-evalue --out Solution.lean
+drypoint generate-solution --metrics examples/metrics_measured_tv.json --measured-tv --out MeasuredSolution.lean
+drypoint keygen --out witness.key
 drypoint check \
   --project . \
   --comparator comparator.json \
-  --solution Solution.lean \
-  --theorem Drypoint.Solution.candidate_commit_safe \
-  --canary-theorem Drypoint.Solution.candidate_rejects_bad_canary \
+  --solution MeasuredSolution.lean \
+  --challenge Drypoint/Challenge.lean \
+  --theorem Drypoint.Solution.candidate_measured_tv_safe \
+  --theorem Drypoint.Solution.candidate_measured_tv_chain_bound \
+  --canary-theorem Drypoint.Solution.candidate_rejects_bad_tv_canary \
   --paranoid \
   --sign-key witness.key \
   --artifact-path ./adapter \
@@ -73,13 +83,32 @@ drypoint verify-attestation \
   --expected-artifact-digest <blake3-hex> \
   --expected-solution-digest <blake3-hex> \
   --profile paranoid
-drypoint prove \
-  --project . \
-  --theorem my_thm \
-  --goal "theorem my_thm : (1 : Nat) + 1 = 2" \
-  --endpoint 127.0.0.1:8000 \
-  --model Goedel-Prover-V2-8B
 ```
+
+## Wire Attestation Schemas
+
+| Schema | CLI Flag | Domain Separator | Kernel IDs | Digest Pinning |
+| :--- | :--- | :--- | :--- | :--- |
+| `drypoint-lean-paranoid-v1` | `--format drypoint-lean-paranoid-v1` (default) | `DRYPOINT-WITNESS-V1\0` + JSON bytes | `lean4_official`, `nanoda`, `lean4lean`, `con-leche`, `con-ron` | `verify-attestation --expected-artifact-digest` / `--expected-solution-digest` |
+| `durer-lean-paranoid-v1` | `--format durer-v1` | `durer-lean-paranoid-v1:` + BLAKE3 hex of canonical sorted JSON | `lean4_official`, `nanoda`, `lean4lean`, `con_leche`, `con_ron` | Compatible bit-for-bit with Durer's `verify_external_lean_attestation` |
+
+## CLI Reference
+
+| Subcommand | Purpose |
+| :--- | :--- |
+| `audit-lean` | Hardened static AST & token gate on a Lean 4 file |
+| `audit-comparator` | Validate `comparator.json` axioms, compiler bans, and kernel list |
+| `verify-envelope` | Check Binary32 `CommitEnvelope`, negative canary, and optional e-values |
+| `verify-measured-tv` | Check multi-round measured-TV caps, triangle inequality, null-space residual, digests, and canary |
+| `digest` | Compute symlink-rejecting canonical BLAKE3 digest for a file or payload directory |
+| `generate-solution` | Emit static-gate-compliant `Solution.lean` (`v0.2` or `--measured-tv`) |
+| `check` | Run static gate, comparator audit, anti-vacuity canary, multi-kernel replay, and optional signing |
+| `verify-attestation` | Auto-detect and strictly verify `drypoint-lean-paranoid-v1` or `durer-lean-paranoid-v1` with optional digest pinning |
+| `keygen` | Generate an OS-entropy Ed25519 witness key (mode `0600` on Unix) |
+| `sandbox-check` | Verify Linux Landlock `ABI >= 4` and pre-flight `EACCES` canary |
+| `sandbox-exec` | Execute a command inside fail-closed Linux Landlock confinement |
+| `loogle` | Query the 16-module `v4.36.0` Loogle premise index (in-memory or external CLI) |
+| `prove` | Run compiler-error-guided proof search against an OpenAI-compatible prover server |
 
 ## Downstream Consumption (`lakefile.toml` & `Cargo.toml`)
 
@@ -101,4 +130,4 @@ drypoint-gate = "0.3"
 
 ## License
 
-Licensed under the [Apache License, Version 2.0](LICENSE).
+Licensed under the [Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE) for copyright attribution.

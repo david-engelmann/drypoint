@@ -15,7 +15,7 @@ jobs:
     name: Lean 4.36.0 + Mathlib Build & Axiom Gate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Install elan
@@ -124,6 +124,11 @@ jobs:
             "eval_cone_blake3": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
           }
           EOF
+          ./target/release/drypoint verify-measured-tv --input examples/verify_measured_tv_input.json
+          ./target/release/drypoint generate-solution --metrics examples/metrics_v02.json --strict-logit --include-evalue --out "$tmp_dir/ExampleV02.lean"
+          ./target/release/drypoint audit-lean --file "$tmp_dir/ExampleV02.lean"
+          ./target/release/drypoint generate-solution --metrics examples/metrics_measured_tv.json --measured-tv --out "$tmp_dir/ExampleTV.lean"
+          ./target/release/drypoint audit-lean --file "$tmp_dir/ExampleTV.lean"
           ./target/release/drypoint verify-measured-tv --input "$tmp_dir/tv_verify.json"
 
           # Verify generated --measured-tv Solution.lean and --format durer-v1 attestation
@@ -172,7 +177,7 @@ jobs:
     name: Paranoid 5-Kernel Replay & Linux Confinement
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Install elan and bubblewrap
@@ -182,7 +187,7 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - name: Cache external 5-kernel binaries
         id: kernel-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.local/drypoint-kernels
           key: kernels-v4.36.0-conron-ec96f76-nanoda-7aa17cf-l4l-d0d21c1-conleche-442df7e-l4e-26cd00e
@@ -315,13 +320,13 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install elan
         run: |
           curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - name: Cache extension Lake builds
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             extensions/floatlib/.lake

@@ -1,0 +1,12 @@
+{
+  "measured_spectral_bound": 0.005,
+  "eta_spectral_max": 0.05,
+  "measured_anchor_kl": 0.0012,
+  "kl_budget": 0.003362,
+  "null_space_residual": 0.0,
+  "eps_null_max": 0.00001,
+  "max_logit_shift": 0.04,
+  "eps_logit_inf_max": 0.082,
+  "evalue_product": 1.0,
+  "evalue_alpha": 0.05
+}

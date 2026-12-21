@@ -1,0 +1,19 @@
+{
+  "cert": {
+    "eta_spectral_max": 0.05,
+    "eps_null_fp32_max": 0.00001,
+    "per_round_tv_cap": 0.068,
+    "total_drift_tv_cap": 0.205,
+    "min_anchors": 512,
+    "max_rounds": 3
+  },
+  "w_base": { "rows": 2, "cols": 2, "data": [1.0, 0.0, 0.0, 1.0] },
+  "delta_cand": { "rows": 2, "cols": 2, "data": [0.0, 0.0, 0.0, 0.0] },
+  "k_anchor": { "rows": 2, "cols": 2, "data": [1.0, 0.0, 0.0, 1.0] },
+  "bad_canary_delta": { "rows": 2, "cols": 2, "data": [0.5, 0.0, 0.0, 0.5] },
+  "per_round_tvs": [0.03, 0.04, 0.02],
+  "total_tv": 0.074,
+  "n_anchors": 512,
+  "adapter_digest_blake3": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "eval_cone_blake3": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+}

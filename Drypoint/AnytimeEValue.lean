@@ -101,7 +101,7 @@ theorem optional_stopping_bounded {Ω : Type*} [Fintype Ω]
       unfold expectation
       have hzero : (fun ω => μ.p ω * M (min (τ ω) 0) ω) = (fun ω => μ.p ω * M 0 ω) := by
         funext ω
-        simp [Nat.min_zero]
+        simp
       rw [hzero]
   | N + 1 => by
       have ih := optional_stopping_bounded μ M τ hPreStop N
@@ -125,11 +125,11 @@ theorem optional_stopping_bounded {Ω : Type*} [Fintype Ω]
           by_cases hlt : N < τ ω
           · have hmin1 : min (τ ω) (N + 1) = N + 1 := Nat.min_eq_right hlt
             have hmin0 : min (τ ω) N = N := Nat.min_eq_right (Nat.le_of_lt hlt)
-            rw [if_pos hlt, hmin1, hmin0]
+            simp [hlt, hmin1, hmin0]
           · have hle : τ ω ≤ N := Nat.le_of_not_gt hlt
             have hmin1 : min (τ ω) (N + 1) = τ ω := Nat.min_eq_left (Nat.le_succ_of_le hle)
             have hmin0 : min (τ ω) N = τ ω := Nat.min_eq_left hle
-            rw [if_neg hlt, hmin1, hmin0, sub_self]
+            simp [hlt, hmin1, hmin0]
         have hdiff_le :
             (∑ ω : Ω, μ.p ω * M (min (τ ω) (N + 1)) ω) -
               (∑ ω : Ω, μ.p ω * M (min (τ ω) N) ω) ≤ 0 := by

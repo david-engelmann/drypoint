@@ -15,6 +15,7 @@ All notable changes to `drypoint` are documented in this file.
 - Added measured-TV numerical envelope verifier (`MeasuredTVEnvelopeCert`, `MeasuredTVGateResult`, `verify_measured_tv_envelope`) and `drypoint verify-measured-tv`.
 - Added canonical symlink-rejecting BLAKE3 directory/file digests (`CanonicalDirDigest`, `hash_payload_directory`, `compute_canonical_dir_digest`, `compute_artifact_digest`), `drypoint digest`, `drypoint check --artifact-path`, and `drypoint verify-attestation --expected-artifact-digest` / `--expected-solution-digest`.
 - Added integration test suite in `crates/drypoint-gate/tests/end_to_end.rs`.
+- Launch-readiness polish: canonical Apache-2.0 `LICENSE` + `NOTICE` attribution, `homepage`/`documentation` Cargo metadata, checked-in `examples/*.json` fixtures, zero-warning `Drypoint.AnytimeEValue` Lean 4.36.0 cleanup, Node 24 GitHub Actions (`actions/checkout@v7`, `actions/cache@v6`), Dependabot config, issue/PR templates, expanded `SECURITY.md`, and README badges/schema/CLI reference tables.
 
 ## [0.2.0] - 2026-12-15
 
