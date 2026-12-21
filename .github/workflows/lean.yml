@@ -71,10 +71,14 @@ jobs:
             --out-attestation "$tmp_dir/attestation.json"
           ./target/release/drypoint verify-attestation --file "$tmp_dir/attestation.json" --profile official-only
 
-          # Verify MultiRoundEnvelope and measured-TV Challenge theorem axioms via drypoint check
+          # Verify MultiRoundEnvelope, new safety modules, AnytimeEValue, and measured-TV axioms via drypoint check
           cat > "$tmp_dir/AxiomProbe.lean" <<'EOF'
           import Drypoint.Challenge
           import Drypoint.MultiRoundEnvelope
+          import Drypoint.MechanisticSafety
+          import Drypoint.OffPolicyMasking
+          import Drypoint.SleepConsolidation
+          import Drypoint.AnytimeEValue
           EOF
           ./target/release/drypoint check \
             --project . \
@@ -91,11 +95,39 @@ jobs:
             --theorem Drypoint.MultiRoundEnvelope.amendment_budget_exceeds_pinsker_cap \
             --theorem Drypoint.Gate.reference_measured_tv_safe \
             --theorem Drypoint.Gate.specification_rejects_bad_tv_canary \
+            --theorem Drypoint.MechanisticSafety.igs_reparam_invariant \
+            --theorem Drypoint.MechanisticSafety.delta_norm_in_unit_interval \
+            --theorem Drypoint.OffPolicyMasking.batch_concurrency_shutoff \
+            --theorem Drypoint.OffPolicyMasking.clipped_is_ratio_bounded \
+            --theorem Drypoint.SleepConsolidation.sleep_reset_restores_cycle_budget \
+            --theorem Drypoint.SleepConsolidation.episodic_never_baked_parametrically \
+            --theorem Drypoint.AnytimeEValue.single_step_supermartingale \
+            --theorem Drypoint.AnytimeEValue.convex_mixture_evalue_le_one \
+            --theorem Drypoint.AnytimeEValue.eproduct_nonneg \
             --official-only \
             --dev-allow-unconfined
 
+          # Verify digest, verify-measured-tv, --artifact-path, and digest pinning
+          mkdir -p "$tmp_dir/payload"
+          echo "adapter-bytes" > "$tmp_dir/payload/weights.bin"
+          ART_DIGEST="$(./target/release/drypoint digest --path "$tmp_dir/payload" | python3 -c "import json,sys; print(json.load(sys.stdin)['digest_hex'])")"
+          cat > "$tmp_dir/tv_verify.json" <<EOF
+          {
+            "w_base": { "rows": 2, "cols": 2, "data": [1.0, 0.0, 0.0, 1.0] },
+            "delta_cand": { "rows": 2, "cols": 2, "data": [0.0, 0.0, 0.0, 0.0] },
+            "k_anchor": { "rows": 2, "cols": 2, "data": [1.0, 0.0, 0.0, 1.0] },
+            "bad_canary_delta": { "rows": 2, "cols": 2, "data": [0.5, 0.0, 0.0, 0.5] },
+            "per_round_tvs": [0.03, 0.04, 0.02],
+            "total_tv": 0.074,
+            "n_anchors": 512,
+            "adapter_digest_blake3": "$ART_DIGEST",
+            "eval_cone_blake3": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+          EOF
+          ./target/release/drypoint verify-measured-tv --input "$tmp_dir/tv_verify.json"
+
           # Verify generated --measured-tv Solution.lean and --format durer-v1 attestation
-          cat > "$tmp_dir/tv_metrics.json" <<'EOF'
+          cat > "$tmp_dir/tv_metrics.json" <<EOF
           {
             "measured_spectral_bound": 0.01,
             "eta_spectral_max": 0.05,
@@ -109,12 +141,13 @@ jobs:
             "max_rounds": 3,
             "n_anchors": 512,
             "min_anchors": 512,
-            "adapter_digest_blake3": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "adapter_digest_blake3": "$ART_DIGEST",
             "eval_cone_blake3": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
           }
           EOF
           ./target/release/drypoint generate-solution --metrics "$tmp_dir/tv_metrics.json" --measured-tv --out "$tmp_dir/MeasuredSolution.lean"
           ./target/release/drypoint audit-lean --file "$tmp_dir/MeasuredSolution.lean"
+          SOL_DIGEST="$(./target/release/drypoint digest --path "$tmp_dir/MeasuredSolution.lean" | python3 -c "import json,sys; print(json.load(sys.stdin)['digest_hex'])")"
           ./target/release/drypoint check \
             --project . \
             --comparator comparator.official.json \
@@ -126,9 +159,14 @@ jobs:
             --official-only \
             --dev-allow-unconfined \
             --sign-key "$tmp_dir/witness.key" \
+            --artifact-path "$tmp_dir/payload" \
             --format durer-v1 \
             --out-attestation "$tmp_dir/durer_attestation.json"
-          ./target/release/drypoint verify-attestation --file "$tmp_dir/durer_attestation.json" --profile official-only
+          ./target/release/drypoint verify-attestation \
+            --file "$tmp_dir/durer_attestation.json" \
+            --expected-artifact-digest "$ART_DIGEST" \
+            --expected-solution-digest "$SOL_DIGEST" \
+            --profile official-only
 
   paranoid-multi-kernel:
     name: Paranoid 5-Kernel Replay & Linux Confinement

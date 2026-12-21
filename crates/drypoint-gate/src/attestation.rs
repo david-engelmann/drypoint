@@ -1,6 +1,6 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
@@ -82,6 +82,113 @@ pub struct SignedWitnessAttestation {
 /// Compute lowercase 64-char hex BLAKE3 digest of `data`.
 pub fn blake3_hex(data: &[u8]) -> String {
     hex::encode(blake3::hash(data).as_bytes())
+}
+
+/// Canonical per-file BLAKE3 manifest and aggregate directory digest compatible with Durer `v1.0`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CanonicalDirDigest {
+    pub canonical_digest_hex: String,
+    pub files: BTreeMap<String, String>,
+}
+
+const EXCLUDED_MANIFEST_FILES: [&str; 2] = ["attestation.json", "durer.receipt.sig"];
+
+fn collect_payload_files(
+    root: &Path,
+    dir: &Path,
+    out: &mut BTreeMap<String, String>,
+) -> Result<(), DrypointError> {
+    let mut entries: Vec<PathBuf> = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        entries.push(entry?.path());
+    }
+    entries.sort();
+    for path in entries {
+        let meta = fs::symlink_metadata(&path)?;
+        if meta.file_type().is_symlink() {
+            return Err(DrypointError::InvalidInput(format!(
+                "symlink not allowed in canonical payload directory: {}",
+                path.display()
+            )));
+        }
+        if meta.is_dir() {
+            collect_payload_files(root, &path, out)?;
+        } else if meta.is_file() {
+            let rel = path
+                .strip_prefix(root)
+                .map_err(|e| DrypointError::InvalidInput(e.to_string()))?
+                .to_string_lossy()
+                .replace('\\', "/");
+            if EXCLUDED_MANIFEST_FILES.contains(&rel.as_str()) {
+                continue;
+            }
+            out.insert(rel, blake3_hex(&fs::read(&path)?));
+        }
+    }
+    Ok(())
+}
+
+/// Recursively hash every regular payload file inside `dir` using BLAKE3 (rejecting symlinks and
+/// skipping root `attestation.json` / `durer.receipt.sig` to match Durer `v1.0` canonical manifests).
+pub fn hash_payload_directory(dir: &Path) -> Result<BTreeMap<String, String>, DrypointError> {
+    let meta = fs::symlink_metadata(dir).map_err(|_| {
+        DrypointError::NotFound(format!("payload directory not found: {}", dir.display()))
+    })?;
+    if meta.file_type().is_symlink() {
+        return Err(DrypointError::InvalidInput(format!(
+            "symlink not allowed in canonical payload directory: {}",
+            dir.display()
+        )));
+    }
+    if !meta.is_dir() {
+        return Err(DrypointError::NotFound(format!(
+            "payload directory not found: {}",
+            dir.display()
+        )));
+    }
+    let mut files = BTreeMap::new();
+    collect_payload_files(dir, dir, &mut files)?;
+    if files.is_empty() {
+        return Err(DrypointError::InvalidInput(format!(
+            "payload directory contains no payload files: {}",
+            dir.display()
+        )));
+    }
+    Ok(files)
+}
+
+/// Compute the deterministic canonical BLAKE3 digest over sorted per-file hashes in `dir`.
+pub fn compute_canonical_dir_digest(dir: &Path) -> Result<CanonicalDirDigest, DrypointError> {
+    let files = hash_payload_directory(dir)?;
+    let canonical_json = serde_json::to_string(&files)?;
+    let canonical_digest_hex = blake3_hex(canonical_json.as_bytes());
+    Ok(CanonicalDirDigest {
+        canonical_digest_hex,
+        files,
+    })
+}
+
+/// Compute the BLAKE3 digest of a regular file or canonical payload directory (rejecting symlinks).
+pub fn compute_artifact_digest(path: &Path) -> Result<String, DrypointError> {
+    let meta = fs::symlink_metadata(path).map_err(|_| {
+        DrypointError::NotFound(format!("artifact path not found: {}", path.display()))
+    })?;
+    if meta.file_type().is_symlink() {
+        return Err(DrypointError::InvalidInput(format!(
+            "symlink not allowed for artifact digest: {}",
+            path.display()
+        )));
+    }
+    if meta.is_file() {
+        Ok(blake3_hex(&fs::read(path)?))
+    } else if meta.is_dir() {
+        Ok(compute_canonical_dir_digest(path)?.canonical_digest_hex)
+    } else {
+        Err(DrypointError::NotFound(format!(
+            "artifact path is neither a regular file nor directory: {}",
+            path.display()
+        )))
+    }
 }
 
 /// Validate that a hex string encodes 32 bytes (e.g. a BLAKE3 digest or Ed25519 public key).

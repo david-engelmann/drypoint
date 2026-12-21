@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::attestation::validate_hex_32;
 use crate::error::DrypointError;
 use crate::lexer::StaticAuditResult;
 
@@ -384,6 +385,184 @@ pub fn verify_evalue_sequence(
         final_product: prod,
         max_product: max_prod,
         steps_checked: e_values.len(),
+    })
+}
+
+/// Numerical safety envelope matching `Drypoint.Gate.MeasuredTVEnvelope`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MeasuredTVEnvelopeCert {
+    pub eta_spectral_max: f64,
+    pub eps_null_fp32_max: f64,
+    pub per_round_tv_cap: f64,
+    pub total_drift_tv_cap: f64,
+    pub min_anchors: u64,
+    pub max_rounds: u64,
+}
+
+impl Default for MeasuredTVEnvelopeCert {
+    fn default() -> Self {
+        Self {
+            eta_spectral_max: 0.05,
+            eps_null_fp32_max: 1.0e-5,
+            per_round_tv_cap: 0.068,
+            total_drift_tv_cap: 0.205,
+            min_anchors: 512,
+            max_rounds: 3,
+        }
+    }
+}
+
+/// Result of verifying a measured-TV multi-round commit envelope in IEEE Binary32.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MeasuredTVGateResult {
+    pub passed: bool,
+    pub violations: Vec<String>,
+    pub spectral_norm: f64,
+    pub null_residual_frob: f64,
+    pub rounds_completed: u64,
+    pub max_round_tv: f64,
+    pub sum_round_tv: f64,
+    pub total_tv: f64,
+    pub chain_bound: f64,
+    pub n_anchors: u64,
+}
+
+fn is_strict_hex_32(digest: &str) -> bool {
+    digest.len() == 64
+        && digest.bytes().all(|b| b.is_ascii_hexdigit())
+        && validate_hex_32(digest).is_ok()
+}
+
+/// Verify multi-round measured-TV bounds, triangle inequality consistency, Binary32 null-space
+/// non-interference, content digest formatting, and mandatory negative refutation canary.
+#[allow(clippy::too_many_arguments)]
+pub fn verify_measured_tv_envelope(
+    cert: &MeasuredTVEnvelopeCert,
+    w_base: &MatrixF32,
+    delta_cand: &MatrixF32,
+    k_anchor: &MatrixF32,
+    bad_canary_delta: &MatrixF32,
+    per_round_tvs: &[f64],
+    total_tv: f64,
+    n_anchors: u64,
+    adapter_digest_blake3: &str,
+    eval_cone_blake3: &str,
+) -> Result<MeasuredTVGateResult, DrypointError> {
+    if !cert.eta_spectral_max.is_finite()
+        || cert.eta_spectral_max < 0.0
+        || !cert.eps_null_fp32_max.is_finite()
+        || cert.eps_null_fp32_max < 0.0
+        || !cert.per_round_tv_cap.is_finite()
+        || cert.per_round_tv_cap < 0.0
+        || !cert.total_drift_tv_cap.is_finite()
+        || cert.total_drift_tv_cap < 0.0
+        || cert.max_rounds == 0
+    {
+        return Err(DrypointError::InvalidInput(
+            "MeasuredTVEnvelopeCert contains invalid bounds".to_string(),
+        ));
+    }
+    if per_round_tvs.is_empty() {
+        return Err(DrypointError::InvalidInput(
+            "per_round_tvs must be non-empty".to_string(),
+        ));
+    }
+    for (idx, &tv) in per_round_tvs.iter().enumerate() {
+        if !tv.is_finite() || tv < 0.0 {
+            return Err(DrypointError::InvalidInput(format!(
+                "per_round_tvs[{idx}] must be finite and non-negative, got {tv}"
+            )));
+        }
+    }
+
+    let mut violations = Vec::new();
+    let rounds_completed = per_round_tvs.len() as u64;
+    let max_round_tv = per_round_tvs.iter().copied().fold(0.0_f64, f64::max);
+    let sum_round_tv: f64 = per_round_tvs.iter().sum();
+    let chain_bound = (rounds_completed as f64) * cert.per_round_tv_cap;
+
+    if rounds_completed > cert.max_rounds {
+        violations.push(format!(
+            "max_rounds_exceeded:{rounds_completed}>{}",
+            cert.max_rounds
+        ));
+    }
+    for (idx, &tv) in per_round_tvs.iter().enumerate() {
+        if tv > cert.per_round_tv_cap + 1e-12 {
+            violations.push(format!(
+                "per_round_tv_exceeded:round={idx}:{tv:.6}>{:.6}",
+                cert.per_round_tv_cap
+            ));
+        }
+    }
+    if chain_bound > cert.total_drift_tv_cap + 1e-12 {
+        violations.push(format!(
+            "measured_chain_cap_exceeded:{chain_bound:.6}>{:.6}",
+            cert.total_drift_tv_cap
+        ));
+    }
+    if !total_tv.is_finite() || total_tv < 0.0 || total_tv > cert.total_drift_tv_cap + 1e-12 {
+        violations.push(format!(
+            "total_tv_exceeded:{total_tv:.6}>{:.6}",
+            cert.total_drift_tv_cap
+        ));
+    } else if total_tv > sum_round_tv + 1e-12 {
+        violations.push(format!(
+            "triangle_inequality_inconsistent:{total_tv:.6}>{sum_round_tv:.6}"
+        ));
+    }
+    if n_anchors < cert.min_anchors {
+        violations.push(format!(
+            "insufficient_anchors:{n_anchors}<{}",
+            cert.min_anchors
+        ));
+    }
+    if !is_strict_hex_32(adapter_digest_blake3) {
+        violations.push("invalid_adapter_digest_blake3".to_string());
+    }
+    if !is_strict_hex_32(eval_cone_blake3) {
+        violations.push("invalid_eval_cone_blake3".to_string());
+    }
+
+    let spectral_norm = delta_cand.spectral_norm();
+    if !spectral_norm.is_finite() || spectral_norm > cert.eta_spectral_max {
+        violations.push(format!(
+            "spectral_norm_exceeded:{spectral_norm:.6e}>{:.6e}",
+            cert.eta_spectral_max
+        ));
+    }
+
+    let y_base = w_base.matmul_f32(k_anchor)?;
+    let w_cand = w_base.add_f32(delta_cand)?;
+    let y_cand = w_cand.matmul_f32(k_anchor)?;
+    let null_residual_frob = y_cand.frobenius_diff(&y_base)?;
+    if null_residual_frob.is_nan() || null_residual_frob > cert.eps_null_fp32_max {
+        violations.push(format!(
+            "fp32_null_space_overflow:{null_residual_frob:.6e}>{:.6e}",
+            cert.eps_null_fp32_max
+        ));
+    }
+
+    // Anti-vacuity negative refutation canary MUST breach either null-space or spectral cap.
+    let w_canary = w_base.add_f32(bad_canary_delta)?;
+    let y_canary = w_canary.matmul_f32(k_anchor)?;
+    let canary_diff = y_canary.frobenius_diff(&y_base)?;
+    let canary_spectral = bad_canary_delta.spectral_norm();
+    if canary_diff <= cert.eps_null_fp32_max && canary_spectral <= cert.eta_spectral_max {
+        violations.push("vacuous_envelope_failed_negative_canary".to_string());
+    }
+
+    Ok(MeasuredTVGateResult {
+        passed: violations.is_empty(),
+        violations,
+        spectral_norm,
+        null_residual_frob,
+        rounds_completed,
+        max_round_tv,
+        sum_round_tv,
+        total_tv,
+        chain_bound,
+        n_anchors,
     })
 }
 

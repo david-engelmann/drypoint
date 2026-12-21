@@ -120,6 +120,24 @@ impl Default for LoogleIndex {
                     &["torch", "ssa", "lipschitz", "graph"],
                 ),
                 entry(
+                    "Drypoint.MechanisticSafety.igs_reparam_invariant",
+                    "Drypoint.MechanisticSafety",
+                    "Fisher-Rao IGS quadratic form is invariant under diagonal reparameterization",
+                    &["fisher", "rao", "igs", "mechanistic", "reparam", "safety"],
+                ),
+                entry(
+                    "Drypoint.OffPolicyMasking.clipped_is_ratio_bounded",
+                    "Drypoint.OffPolicyMasking",
+                    "Two-sided clipped importance-sampling ratio stays inside [lo, hi]",
+                    &["offpolicy", "dapo", "clip", "ratio", "speculative", "batch"],
+                ),
+                entry(
+                    "Drypoint.SleepConsolidation.episodic_never_baked_parametrically",
+                    "Drypoint.SleepConsolidation",
+                    "Episodic payloads route to CAS retrieval and never parametric baking",
+                    &["sleep", "consolidation", "ipo", "episodic", "routing"],
+                ),
+                entry(
                     "FloatLib.Floats.float_decide",
                     "FloatLib",
                     "Kernel-evaluated Binary32/Binary64 decision tactic",

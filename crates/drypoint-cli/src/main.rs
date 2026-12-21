@@ -6,15 +6,17 @@ use clap::{Parser, Subcommand, ValueEnum};
 use drypoint_gate::{
     AuditPolicy, CertificateMetrics, CommitEnvelopeCert, ConfinementMode, DURER_ATTESTATION_SCHEMA,
     DrypointError, ExternalLeanAttestation, KernelBinaryPaths, LoogleIndex, MAX_LEAN_TOKENS,
-    MatrixF32, MctsProver, MctsSearchConfig, MeasuredTVCertificateMetrics, OpenAiCompatProver,
-    ParanoidRunConfig, SignedWitnessAttestation, SolutionGenOptions, SubprocessLeanEnv,
-    SubprocessPantographEnv, VerificationProfile, apply_landlock_ruleset, audit_comparator_config,
-    audit_lean_source, generate_ed25519_signing_key, generate_measured_tv_solution_lean,
+    MatrixF32, MctsProver, MctsSearchConfig, MeasuredTVCertificateMetrics, MeasuredTVEnvelopeCert,
+    OpenAiCompatProver, ParanoidRunConfig, SignedWitnessAttestation, SolutionGenOptions,
+    SubprocessLeanEnv, SubprocessPantographEnv, VerificationProfile, apply_landlock_ruleset,
+    audit_comparator_config, audit_lean_source, compute_artifact_digest,
+    compute_canonical_dir_digest, generate_ed25519_signing_key, generate_measured_tv_solution_lean,
     generate_solution_lean, load_ed25519_signing_key, query_kernel_landlock_abi,
     reject_best_effort, run_paranoid_verification, run_preflight_eacces_canary,
     save_ed25519_signing_key, sign_durer_lean_attestation, sign_paranoid_attestation,
-    validate_abi_version, verify_commit_envelope_numerics, verify_durer_lean_attestation,
-    verify_evalue_sequence, verify_paranoid_attestation,
+    validate_abi_version, validate_hex_32, verify_commit_envelope_numerics,
+    verify_durer_lean_attestation, verify_evalue_sequence, verify_measured_tv_envelope,
+    verify_paranoid_attestation,
 };
 use serde::Deserialize;
 
@@ -80,6 +82,16 @@ enum Commands {
         #[arg(long)]
         input: PathBuf,
     },
+    /// Verify multi-round measured-TV bounds, triangle inequality, Binary32 null-space, and canary.
+    VerifyMeasuredTv {
+        #[arg(long)]
+        input: PathBuf,
+    },
+    /// Compute canonical BLAKE3 digest for a regular file or payload directory (Durer v1 compatible).
+    Digest {
+        #[arg(long)]
+        path: PathBuf,
+    },
     /// Generate a static-gate-compliant Solution.lean certificate from JSON metrics.
     GenerateSolution {
         #[arg(long)]
@@ -132,6 +144,9 @@ enum Commands {
         witness_id: String,
         #[arg(long)]
         artifact_digest: Option<String>,
+        /// Compute artifact BLAKE3 digest from a regular file or payload directory.
+        #[arg(long)]
+        artifact_path: Option<PathBuf>,
         #[arg(long)]
         out_attestation: Option<PathBuf>,
         /// Attestation JSON wire format (`drypoint-lean-paranoid-v1` default, or `durer-v1`).
@@ -144,6 +159,12 @@ enum Commands {
         file: PathBuf,
         #[arg(long)]
         pubkey_hex: Option<String>,
+        /// Pin the expected artifact BLAKE3 digest (64-char hex).
+        #[arg(long)]
+        expected_artifact_digest: Option<String>,
+        /// Pin the expected Solution.lean BLAKE3 digest (64-char hex).
+        #[arg(long)]
+        expected_solution_digest: Option<String>,
         #[arg(long, value_enum, default_value_t = ProfileArg::Paranoid)]
         profile: ProfileArg,
     },
@@ -210,6 +231,34 @@ struct EnvelopeCheckInput {
     q_draft: Option<Vec<f32>>,
     e_values: Option<Vec<f64>>,
     e_alpha: Option<f64>,
+}
+
+#[derive(Debug, Deserialize)]
+struct MeasuredTvCheckInput {
+    #[serde(default)]
+    cert: MeasuredTVEnvelopeCert,
+    w_base: MatrixF32,
+    delta_cand: MatrixF32,
+    k_anchor: MatrixF32,
+    bad_canary_delta: MatrixF32,
+    per_round_tvs: Vec<f64>,
+    total_tv: f64,
+    n_anchors: u64,
+    adapter_digest_blake3: String,
+    eval_cone_blake3: String,
+}
+
+fn check_pinned_digest(label: &str, expected: &str, actual: &str) -> Result<(), DrypointError> {
+    let exp = validate_hex_32(expected)?;
+    let act = validate_hex_32(actual)?;
+    if exp != act {
+        return Err(DrypointError::AttestationRejected(format!(
+            "{label} digest mismatch: expected {}, got {}",
+            hex::encode(exp),
+            hex::encode(act)
+        )));
+    }
+    Ok(())
 }
 
 fn write_pretty_file(path: &Path, value: &impl serde::Serialize) -> Result<(), DrypointError> {
@@ -297,6 +346,63 @@ fn run(cli: Cli) -> Result<(), DrypointError> {
                 ));
             }
         }
+        Commands::VerifyMeasuredTv { input } => {
+            let raw = fs::read_to_string(&input)?;
+            let payload: MeasuredTvCheckInput = serde_json::from_str(&raw)?;
+            let res = verify_measured_tv_envelope(
+                &payload.cert,
+                &payload.w_base,
+                &payload.delta_cand,
+                &payload.k_anchor,
+                &payload.bad_canary_delta,
+                &payload.per_round_tvs,
+                payload.total_tv,
+                payload.n_anchors,
+                &payload.adapter_digest_blake3,
+                &payload.eval_cone_blake3,
+            )?;
+            println!("{}", serde_json::to_string_pretty(&res)?);
+            if !res.passed {
+                return Err(DrypointError::InvalidInput(format!(
+                    "measured-TV envelope failed: {}",
+                    res.violations.join(", ")
+                )));
+            }
+        }
+        Commands::Digest { path } => {
+            let meta = fs::symlink_metadata(&path).map_err(|_| {
+                DrypointError::NotFound(format!("artifact path not found: {}", path.display()))
+            })?;
+            if meta.file_type().is_symlink() {
+                return Err(DrypointError::InvalidInput(format!(
+                    "symlink not allowed for artifact digest: {}",
+                    path.display()
+                )));
+            }
+            if meta.is_dir() {
+                let dir_digest = compute_canonical_dir_digest(&path)?;
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&serde_json::json!({
+                        "path": path,
+                        "kind": "directory",
+                        "digest_hex": dir_digest.canonical_digest_hex,
+                        "files": dir_digest.files,
+                    }))?
+                );
+            } else {
+                let digest_hex = compute_artifact_digest(&path)?;
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&serde_json::json!({
+                        "path": path,
+                        "kind": "file",
+                        "digest_hex": digest_hex,
+                        "files": serde_json::Value::Null,
+                    }))?
+                );
+            }
+        }
         Commands::GenerateSolution {
             metrics,
             out,
@@ -345,12 +451,18 @@ fn run(cli: Cli) -> Result<(), DrypointError> {
             sign_key,
             witness_id,
             artifact_digest,
+            artifact_path,
             out_attestation,
             format,
         } => {
             if paranoid && official_only {
                 return Err(DrypointError::InvalidInput(
                     "cannot pass both --paranoid and --official-only".to_string(),
+                ));
+            }
+            if artifact_digest.is_some() && artifact_path.is_some() {
+                return Err(DrypointError::InvalidInput(
+                    "cannot pass both --artifact-digest and --artifact-path".to_string(),
                 ));
             }
             if format == AttestationFormatArg::DurerV1 && sign_key.is_none() {
@@ -389,7 +501,11 @@ fn run(cli: Cli) -> Result<(), DrypointError> {
             let report = run_paranoid_verification(&cfg)?;
             if let Some(key_path) = sign_key {
                 let sk = load_ed25519_signing_key(&key_path)?;
-                let digest = artifact_digest.unwrap_or_else(|| report.solution_blake3.clone());
+                let digest = if let Some(art_path) = &artifact_path {
+                    compute_artifact_digest(art_path)?
+                } else {
+                    artifact_digest.unwrap_or_else(|| report.solution_blake3.clone())
+                };
                 match format {
                     AttestationFormatArg::DrypointV1 => {
                         let att = sign_paranoid_attestation(&witness_id, &sk, &report, &digest)?;
@@ -425,6 +541,8 @@ fn run(cli: Cli) -> Result<(), DrypointError> {
         Commands::VerifyAttestation {
             file,
             pubkey_hex,
+            expected_artifact_digest,
+            expected_solution_digest,
             profile,
         } => {
             let raw = fs::read_to_string(&file)?;
@@ -434,6 +552,12 @@ fn run(cli: Cli) -> Result<(), DrypointError> {
             {
                 let att: ExternalLeanAttestation = serde_json::from_str(&raw)?;
                 verify_durer_lean_attestation(&att, pubkey_hex.as_deref(), profile.into())?;
+                if let Some(exp) = &expected_artifact_digest {
+                    check_pinned_digest("artifact", exp, &att.artifact_digest_hex)?;
+                }
+                if let Some(exp) = &expected_solution_digest {
+                    check_pinned_digest("solution", exp, &att.solution_blake3_hex)?;
+                }
                 println!(
                     "{}",
                     serde_json::to_string_pretty(&serde_json::json!({
@@ -447,6 +571,12 @@ fn run(cli: Cli) -> Result<(), DrypointError> {
             } else {
                 let att: SignedWitnessAttestation = serde_json::from_str(&raw)?;
                 verify_paranoid_attestation(&att, pubkey_hex.as_deref(), profile.into())?;
+                if let Some(exp) = &expected_artifact_digest {
+                    check_pinned_digest("artifact", exp, &att.payload.artifact_digest_hex)?;
+                }
+                if let Some(exp) = &expected_solution_digest {
+                    check_pinned_digest("solution", exp, &att.payload.solution_blake3)?;
+                }
                 println!(
                     "{}",
                     serde_json::to_string_pretty(&serde_json::json!({
@@ -686,5 +816,73 @@ mod tests {
             run(check_cli),
             Err(DrypointError::InvalidInput(_))
         ));
+    }
+
+    #[test]
+    fn verifies_measured_tv_cli_and_digest_and_pinning() {
+        let dir = tempfile::tempdir().unwrap();
+        let payload_dir = dir.path().join("adapter");
+        fs::create_dir_all(&payload_dir).unwrap();
+        fs::write(payload_dir.join("weights.bin"), b"abc").unwrap();
+
+        let digest_cli = Cli::try_parse_from([
+            "drypoint",
+            "digest",
+            "--path",
+            payload_dir.to_str().unwrap(),
+        ])
+        .unwrap();
+        run(digest_cli).unwrap();
+
+        let input_path = dir.path().join("tv_check.json");
+        fs::write(
+            &input_path,
+            serde_json::json!({
+                "w_base": { "rows": 2, "cols": 2, "data": [1.0, 0.0, 0.0, 1.0] },
+                "delta_cand": { "rows": 2, "cols": 2, "data": [0.0, 0.0, 0.0, 0.0] },
+                "k_anchor": { "rows": 2, "cols": 2, "data": [1.0, 0.0, 0.0, 1.0] },
+                "bad_canary_delta": { "rows": 2, "cols": 2, "data": [0.5, 0.0, 0.0, 0.5] },
+                "per_round_tvs": [0.03, 0.04, 0.02],
+                "total_tv": 0.074,
+                "n_anchors": 512,
+                "adapter_digest_blake3": "a".repeat(64),
+                "eval_cone_blake3": "b".repeat(64)
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let tv_cli = Cli::try_parse_from([
+            "drypoint",
+            "verify-measured-tv",
+            "--input",
+            input_path.to_str().unwrap(),
+        ])
+        .unwrap();
+        run(tv_cli).unwrap();
+
+        let mutual_err = Cli::try_parse_from([
+            "drypoint",
+            "check",
+            "--project",
+            ".",
+            "--comparator",
+            "comparator.json",
+            "--solution",
+            "Solution.lean",
+            "--theorem",
+            "ok",
+            "--artifact-digest",
+            &"a".repeat(64),
+            "--artifact-path",
+            payload_dir.to_str().unwrap(),
+        ])
+        .unwrap();
+        assert!(matches!(
+            run(mutual_err),
+            Err(DrypointError::InvalidInput(_))
+        ));
+
+        assert!(check_pinned_digest("artifact", &"a".repeat(64), &"b".repeat(64)).is_err());
+        check_pinned_digest("artifact", &"a".repeat(64), &"A".repeat(64)).unwrap();
     }
 }

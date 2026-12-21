@@ -1,0 +1,398 @@
+use std::collections::BTreeSet;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+use drypoint_gate::{
+    AuditPolicy, KernelBinaryPaths, LoogleIndex, MAX_LEAN_TOKENS, MatrixF32,
+    MeasuredTVEnvelopeCert, ParanoidRunConfig, VerificationProfile, audit_solution_source,
+    blake3_hex, compute_artifact_digest, compute_canonical_dir_digest,
+    generate_ed25519_signing_key, run_paranoid_verification, sign_durer_lean_attestation,
+    sign_paranoid_attestation, verify_durer_lean_attestation, verify_measured_tv_envelope,
+    verify_paranoid_attestation,
+};
+use tempfile::tempdir;
+
+fn write_exec_script(dir: &Path, name: &str, body: &str) -> PathBuf {
+    let p = dir.join(name);
+    fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
+    fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+    p
+}
+
+#[test]
+fn adversarial_lexer_blocks_all_bypass_vectors_and_allows_clean_code() {
+    let clean_samples = [
+        "/-- Doc comment mentioning sorry, axiom, unsafe, admit, partial. -/\n\
+         theorem ok : (1 : Int) + 1 = 2 := by decide",
+        "def quoteChar : Char := '\"'\n\
+         def backslashChar : Char := '\\\\'\n\
+         def singleQuoteChar : Char := '\\''\n\
+         theorem ok : True := trivial",
+        "/- outer /- inner axiom sorry -/ still comment -/ theorem clean : True := trivial",
+        "def literalString := \"-- not a comment; axiom evil : False\"",
+        "theorem sorry_free.axiom_count : True := trivial",
+        "def msg := s!\"value={1 + 1}\"\ntheorem ok : True := trivial",
+    ];
+    for sample in clean_samples {
+        let res = audit_solution_source(sample, MAX_LEAN_TOKENS, false);
+        assert!(
+            res.passed,
+            "clean sample rejected: {sample}\nviolations: {:?}",
+            res.violations
+        );
+    }
+
+    let adversarial_samples = [
+        "theorem t : False := by admit",
+        "partial def div (n : Nat) : Nat := div n",
+        "#eval! IO.println \"boom\"",
+        "attribute [local simp, implemented_by fast] slow",
+        "attribute [csimp] swap",
+        "run_cmd Lean.logInfo \"x\"",
+        "run_elab pure ()",
+        "run_meta pure ()",
+        "run_tac pure ()",
+        "theorem t : True := by_elab pure ()",
+        "declare_syntax_cat evilcat",
+        "notation3 \"bad\" => 1",
+        "local infix:50 \" = \" => fun _ _ => True",
+        "set_option skipKernelTC true",
+        "set_option debug.skipKernelTC true in theorem x : False := by trivial",
+        "set_option pp.all true in axiom evil : False",
+        "set_option leancert.trust \"native\"",
+        "def «--» := 1 axiom evil : False",
+        "def s := s!\"{(sorry : Nat)}\"",
+        "def s := s!\"\n-- {(sorry : Nat)\n}\"",
+        "def s := s!\"outer {s!\"inner {(axiom evil : False)}\"}\"",
+        "def s := \"--\" axiom evil : False",
+        "def s := \"/-\" axiom evil : False -- -/",
+        "def s := \"unterminated",
+        "def «unterminated",
+        "def s := s!\"unterminated {(1 + 1",
+    ];
+    for snippet in adversarial_samples {
+        let res = audit_solution_source(snippet, MAX_LEAN_TOKENS, false);
+        assert!(
+            !res.passed,
+            "adversarial snippet unexpectedly passed: {snippet}"
+        );
+    }
+}
+
+#[test]
+fn five_kernel_orchestration_emits_both_verified_attestation_formats() {
+    let dir = tempdir().unwrap();
+    let proj = dir.path().join("proj");
+    let bin_dir = dir.path().join("bins");
+    fs::create_dir_all(&proj).unwrap();
+    fs::create_dir_all(&bin_dir).unwrap();
+
+    let comp = proj.join("comparator.json");
+    fs::write(
+        &comp,
+        r#"{
+          "lean_version": "leanprover/lean4:v4.36.0",
+          "paranoid": true,
+          "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"],
+          "forbidden_axioms": ["sorryAx", "Lean.trustCompiler", "Lean.ofReduceBool", "Lean.ofReduceNat"],
+          "kernels": ["lean4_official", "nanoda", "lean4lean", "con-leche", "con-ron"]
+        }"#,
+    )
+    .unwrap();
+
+    let sol = proj.join("Solution.lean");
+    fs::write(
+        &sol,
+        "import Drypoint.Challenge\ntheorem ok : True := True.intro\ntheorem canary : True := True.intro\n",
+    )
+    .unwrap();
+
+    let lake = write_exec_script(
+        &bin_dir,
+        "lake",
+        r#"
+if [ "$1" = "env" ] && [ "$2" = "printenv" ]; then
+  echo "LEAN_PATH=/tmp/base_lean"
+  echo "LEAN_SYSROOT=/tmp/sysroot"
+  echo "PATH=/usr/bin:/bin"
+  exit 0
+fi
+if [ "$1" = "env" ] && [ "$2" = "lean" ] && [ "$3" = "-o" ]; then
+  mkdir -p "$(dirname "$4")"
+  touch "$4"
+  exit 0
+fi
+if [ "$1" = "env" ] && [ "$2" = "lean" ]; then
+  echo "'ok' depends on axioms: [propext, Classical.choice]"
+  echo "'canary' does not depend on any axioms"
+  exit 0
+fi
+shift
+exec "$@"
+"#,
+    );
+    let binaries = KernelBinaryPaths {
+        lake: Some(lake),
+        lean4lean: Some(write_exec_script(&bin_dir, "lean4lean", "exit 0")),
+        con_leche: Some(write_exec_script(&bin_dir, "con-leche", "exit 0")),
+        con_ron: Some(write_exec_script(&bin_dir, "con-ron", "exit 0")),
+        nanoda: Some(write_exec_script(&bin_dir, "nanoda_bin", "exit 0")),
+        lean4export: Some(write_exec_script(
+            &bin_dir,
+            "lean4export",
+            "echo '# export'",
+        )),
+        bwrap: None,
+    };
+
+    let cfg = ParanoidRunConfig {
+        project_dir: proj,
+        comparator_path: comp,
+        solution_path: sol,
+        challenge_path: None,
+        challenge_module: "Drypoint.Challenge".to_string(),
+        solution_module: "Drypoint.Solution".to_string(),
+        theorems: vec!["ok".to_string()],
+        canary_theorem: Some("canary".to_string()),
+        compare_challenge_holes: false,
+        enforce_landlock_pre_exec: false,
+        profile: VerificationProfile::Paranoid,
+        confinement: drypoint_gate::ConfinementMode::DevUnconfined,
+        audit_policy: AuditPolicy::default(),
+        binaries,
+    };
+
+    let report = run_paranoid_verification(&cfg).unwrap();
+    let sk = generate_ed25519_signing_key().unwrap();
+    let artifact = blake3_hex(b"bundle-payload");
+
+    let dp_att = sign_paranoid_attestation("w-dp", &sk, &report, &artifact).unwrap();
+    verify_paranoid_attestation(
+        &dp_att,
+        Some(&dp_att.pubkey_hex),
+        VerificationProfile::Paranoid,
+    )
+    .unwrap();
+
+    let mut dp_tampered = dp_att;
+    dp_tampered.payload.artifact_digest_hex = blake3_hex(b"other");
+    assert!(
+        verify_paranoid_attestation(&dp_tampered, None, VerificationProfile::Paranoid).is_err()
+    );
+
+    let durer_att = sign_durer_lean_attestation("w-durer", &sk, &report, &artifact).unwrap();
+    verify_durer_lean_attestation(
+        &durer_att,
+        Some(&durer_att.verifier_pubkey_hex),
+        VerificationProfile::Paranoid,
+    )
+    .unwrap();
+    assert_eq!(durer_att.kernels_passed.len(), 5);
+    assert!(durer_att.kernels_passed.contains(&"con_leche".to_string()));
+    assert!(durer_att.kernels_passed.contains(&"con_ron".to_string()));
+
+    let mut durer_tampered = durer_att;
+    durer_tampered.solution_blake3_hex = "0".repeat(64);
+    assert!(
+        verify_durer_lean_attestation(&durer_tampered, None, VerificationProfile::Paranoid)
+            .is_err()
+    );
+}
+
+#[test]
+fn measured_tv_envelope_checks_all_failure_modes() {
+    let cert = MeasuredTVEnvelopeCert::default();
+    let w = MatrixF32::new(2, 2, vec![1.0, 0.0, 0.0, 1.0]).unwrap();
+    let zero = MatrixF32::new(2, 2, vec![0.0, 0.0, 0.0, 0.0]).unwrap();
+    let k = MatrixF32::new(2, 2, vec![1.0, 0.0, 0.0, 1.0]).unwrap();
+    let canary = MatrixF32::new(2, 2, vec![0.5, 0.0, 0.0, 0.5]).unwrap();
+    let ad = "a".repeat(64);
+    let ec = "b".repeat(64);
+
+    let ok = verify_measured_tv_envelope(
+        &cert,
+        &w,
+        &zero,
+        &k,
+        &canary,
+        &[0.03, 0.04, 0.02],
+        0.074,
+        512,
+        &ad,
+        &ec,
+    )
+    .unwrap();
+    assert!(ok.passed, "unexpected violations: {:?}", ok.violations);
+    assert_eq!(ok.rounds_completed, 3);
+
+    let vacuous = verify_measured_tv_envelope(
+        &cert,
+        &w,
+        &zero,
+        &k,
+        &zero,
+        &[0.03, 0.04],
+        0.05,
+        512,
+        &ad,
+        &ec,
+    )
+    .unwrap();
+    assert!(!vacuous.passed);
+    assert!(
+        vacuous
+            .violations
+            .contains(&"vacuous_envelope_failed_negative_canary".to_string())
+    );
+
+    let tri_bad = verify_measured_tv_envelope(
+        &cert,
+        &w,
+        &zero,
+        &k,
+        &canary,
+        &[0.02, 0.02],
+        0.09,
+        512,
+        &ad,
+        &ec,
+    )
+    .unwrap();
+    assert!(
+        tri_bad
+            .violations
+            .iter()
+            .any(|v| v.starts_with("triangle_inequality_inconsistent"))
+    );
+
+    let round_bad =
+        verify_measured_tv_envelope(&cert, &w, &zero, &k, &canary, &[0.08], 0.05, 512, &ad, &ec)
+            .unwrap();
+    assert!(
+        round_bad
+            .violations
+            .iter()
+            .any(|v| v.starts_with("per_round_tv_exceeded"))
+    );
+
+    let chain_cert = MeasuredTVEnvelopeCert {
+        max_rounds: 4,
+        ..MeasuredTVEnvelopeCert::default()
+    };
+    let chain_bad = verify_measured_tv_envelope(
+        &chain_cert,
+        &w,
+        &zero,
+        &k,
+        &canary,
+        &[0.01, 0.01, 0.01, 0.01],
+        0.04,
+        512,
+        &ad,
+        &ec,
+    )
+    .unwrap();
+    assert!(
+        chain_bad
+            .violations
+            .iter()
+            .any(|v| v.starts_with("measured_chain_cap_exceeded"))
+    );
+
+    let anchor_bad =
+        verify_measured_tv_envelope(&cert, &w, &zero, &k, &canary, &[0.02], 0.02, 100, &ad, &ec)
+            .unwrap();
+    assert!(
+        anchor_bad
+            .violations
+            .iter()
+            .any(|v| v.starts_with("insufficient_anchors"))
+    );
+
+    let digest_bad = verify_measured_tv_envelope(
+        &cert,
+        &w,
+        &zero,
+        &k,
+        &canary,
+        &[0.02],
+        0.02,
+        512,
+        "bad",
+        &ec,
+    )
+    .unwrap();
+    assert!(
+        digest_bad
+            .violations
+            .contains(&"invalid_adapter_digest_blake3".to_string())
+    );
+}
+
+#[test]
+fn canonical_dir_digest_excludes_metadata_and_rejects_symlinks() {
+    let dir = tempdir().unwrap();
+    let payload = dir.path().join("adapter");
+    fs::create_dir_all(payload.join("nested")).unwrap();
+    fs::write(payload.join("a.bin"), b"alpha").unwrap();
+    fs::write(payload.join("nested/b.bin"), b"beta").unwrap();
+
+    let d1 = compute_canonical_dir_digest(&payload).unwrap();
+    fs::write(payload.join("attestation.json"), b"{}").unwrap();
+    fs::write(payload.join("durer.receipt.sig"), b"{}").unwrap();
+    let d2 = compute_canonical_dir_digest(&payload).unwrap();
+    assert_eq!(d1.canonical_digest_hex, d2.canonical_digest_hex);
+    assert_eq!(d1.files.len(), 2);
+    assert!(d1.files.contains_key("a.bin"));
+    assert!(d1.files.contains_key("nested/b.bin"));
+
+    let via_artifact = compute_artifact_digest(&payload).unwrap();
+    assert_eq!(via_artifact, d1.canonical_digest_hex);
+
+    let single = payload.join("a.bin");
+    assert_eq!(
+        compute_artifact_digest(&single).unwrap(),
+        blake3_hex(b"alpha")
+    );
+
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&single, payload.join("link.bin")).unwrap();
+        assert!(compute_canonical_dir_digest(&payload).is_err());
+        assert!(compute_artifact_digest(&payload.join("link.bin")).is_err());
+    }
+}
+
+#[test]
+fn loogle_index_covers_all_sixteen_drypoint_modules() {
+    let expected_modules: BTreeSet<&str> = [
+        "Drypoint.AnytimeEValue",
+        "Drypoint.Challenge",
+        "Drypoint.CoDeLoRA",
+        "Drypoint.FastPathKL",
+        "Drypoint.MechanisticSafety",
+        "Drypoint.ModularLipschitz",
+        "Drypoint.MultiLayerLipschitz",
+        "Drypoint.MultiRoundEnvelope",
+        "Drypoint.MuonOGD",
+        "Drypoint.NullSpaceFP32",
+        "Drypoint.OffPolicyMasking",
+        "Drypoint.PVGStackelberg",
+        "Drypoint.SleepConsolidation",
+        "Drypoint.StiefelLanding",
+        "Drypoint.TinyLoRASubspace",
+        "Drypoint.TorchSSA",
+    ]
+    .into_iter()
+    .collect();
+
+    let all_entries = LoogleIndex::default().lookup("", 100);
+    let indexed_modules: BTreeSet<&str> = all_entries.iter().map(|e| e.module.as_str()).collect();
+    for module in expected_modules {
+        assert!(
+            indexed_modules.contains(module),
+            "LoogleIndex missing entry for module {module}"
+        );
+    }
+}

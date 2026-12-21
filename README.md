@@ -6,9 +6,9 @@ Named after Albrecht Dürer's signature intaglio technique—a needle incising t
 
 ## Architecture
 
-- **Pure Lean 4.36.0 + Mathlib `v4.36.0` (`Drypoint/`)**: 13 zero-`sorry` modules using only the three standard Lean axioms (`propext`, `Quot.sound`, `Classical.choice`).
+- **Pure Lean 4.36.0 + Mathlib `v4.36.0` (`Drypoint/`)**: 16 zero-`sorry` modules using only the three standard Lean axioms (`propext`, `Quot.sound`, `Classical.choice`).
 - **Isolated Lean Extensions (`extensions/`)**: `v4.36.0` sub-workspaces bridging `FloatLib` (`float_decide`), `LeanCert` (`trust := kernel`), and `TorchLean` (`TorchLean.Verify.Tensor`) without injecting `@[extern]` or C FFI into the pure `Drypoint` core.
-- **Rust Paranoid Gate (`drypoint-gate`, `drypoint-cli`, `drypoint`)**: Pure Rust (`edition = "2024"`), comment- and string-aware Lean token scanner, Binary32 `CommitEnvelope` & e-value verifier, Linux Landlock `ABI >= 4` + `bwrap` confinement (`sandbox-exec` + `--enforce-landlock`, zero `--best-effort` fallbacks), 5-kernel `.olean`/`lean4export` `--paranoid` replay (`lean4_official`, `nanoda`, `lean4lean`, `con-leche`, `con-ron`), Ed25519 `drypoint-lean-paranoid-v1` and Durer `v1.0`-interoperable `durer-lean-paranoid-v1` witness attestations (`--format durer-v1`), and `PantographSession` + `Loogle` + `OpenAiCompatProver` MCTS repair hooks.
+- **Rust Paranoid Gate (`drypoint-gate`, `drypoint-cli`, `drypoint`)**: Pure Rust (`edition = "2024"`), comment-, string-, interpolation-, char-, and guillemet-aware Lean token scanner, Binary32 `CommitEnvelope`, measured-TV multi-round verifier, and e-value verifier, canonical symlink-rejecting BLAKE3 directory/file digests, Linux Landlock `ABI >= 4` + `bwrap` confinement (`sandbox-exec` + `--enforce-landlock`, zero `--best-effort` fallbacks), 5-kernel `.olean`/`lean4export` `--paranoid` replay (`lean4_official`, `nanoda`, `lean4lean`, `con-leche`, `con-ron`), Ed25519 `drypoint-lean-paranoid-v1` and Durer `v1.0`-interoperable `durer-lean-paranoid-v1` witness attestations (`--format durer-v1`, `--artifact-path`, digest pinning), and `PantographSession` + `Loogle` + `OpenAiCompatProver` MCTS repair hooks.
 
 ## Lean 4.36.0 Library (`Drypoint/`)
 
@@ -25,7 +25,10 @@ Named after Albrecht Dürer's signature intaglio technique—a needle incising t
 | `Drypoint.StiefelLanding` | Q-linear Stiefel landing contraction (`gamma = 1/3`) and defect reduction |
 | `Drypoint.PVGStackelberg` | Prover-Verifier Game completeness/soundness equivalence to Stackelberg equilibrium |
 | `Drypoint.TinyLoRASubspace` | Low-rank subspace linear scaling and Cauchy-Schwarz entry bounds |
-| `Drypoint.AnytimeEValue` | Finite-horizon optional stopping, Ville's inequality, and sequential e-value gating |
+| `Drypoint.AnytimeEValue` | Finite-horizon optional stopping, Ville's inequality, sequential e-value gate, and mixture-betting product martingales (`eProduct`, `single_step_supermartingale`, `convex_mixture_evalue_le_one`, `eproduct_nonneg`) |
+| `Drypoint.MechanisticSafety` | Reparameterization-invariant Fisher-Rao IGS (`igs_reparam_invariant`), Delta-Crosscoder unit interval bound (`delta_norm_in_unit_interval`), and EAP-IG CPR monotonicity |
+| `Drypoint.OffPolicyMasking` | Batch-32 speculation shutoff (`batch_concurrency_shutoff`), DAPO clipped IS ratio bounds (`clipped_is_ratio_bounded`, `clipped_dapo_positive`), and stale sequence KL masking |
+| `Drypoint.SleepConsolidation` | Quadratic IPO loss (`ipo_loss_nonneg`, `ipo_zero_at_optimal_margin`), sleep reset cycle budget (`sleep_reset_restores_cycle_budget`), deflation monotonicity, and episodic-vs-parametric memory routing (`episodic_never_baked_parametrically`) |
 | `Drypoint.TorchSSA` | Pure-Lean SSA tensor graph lowering to residual Lipschitz chains and cumulative FP32 residuals |
 
 ## Quickstart
@@ -51,6 +54,8 @@ Run the CLI (5-kernel paranoid replay, Landlock confinement, or MCTS proving):
 ```bash
 drypoint audit-lean --file Drypoint/Challenge.lean
 drypoint audit-comparator --file comparator.json --profile paranoid
+drypoint digest --path ./adapter
+drypoint verify-measured-tv --input tv_check.json
 drypoint generate-solution --metrics tv_metrics.json --measured-tv --out MeasuredSolution.lean
 drypoint check \
   --project . \
@@ -60,8 +65,14 @@ drypoint check \
   --canary-theorem Drypoint.Solution.candidate_rejects_bad_canary \
   --paranoid \
   --sign-key witness.key \
+  --artifact-path ./adapter \
   --format durer-v1 \
   --out-attestation durer_attestation.json
+drypoint verify-attestation \
+  --file durer_attestation.json \
+  --expected-artifact-digest <blake3-hex> \
+  --expected-solution-digest <blake3-hex> \
+  --profile paranoid
 drypoint prove \
   --project . \
   --theorem my_thm \
