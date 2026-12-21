@@ -2,6 +2,13 @@
 
 All notable changes to `drypoint` are documented in this file.
 
+## [0.3.1] - 2026-12-21
+
+### Added
+- **Hero banner & 2x retina dark/light figures** (`docs/assets/` + reproducible `scripts/generate_assets.py` reading live theorem counts, kernel lists, and drift constants directly from disk): `drypoint-banner.jpg`, `five-kernel-pipeline-{dark,light}.png`, `measured-tv-envelope-{dark,light}.png`, `static-gate-defense-{dark,light}.png`, and `theorem-library-map-{dark,light}.png`.
+- **Interactive GitHub Pages Demo — Drypoint Studio** (`site/index.html` + `.github/workflows/pages.yml`): zero-dependency live browser playground featuring a faithful client-side static gate lexer, interactive measured-TV envelope & `Solution.lean` generator, 5-kernel unanimous replay & wire-schema inspector, and searchable 16-module (84-theorem) explorer.
+- Completely redesigned visual `README.md` with hero banner, above-the-fold pipeline diagram, `<picture>` dark/light theme figures, live demo callout, and full CLI/schema reference tables.
+
 ## [0.3.0] - 2026-12-21
 
 ### Added

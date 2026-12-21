@@ -1,0 +1,1059 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Drypoint Studio — Interactive Lean 4.36.0 &amp; 5-Kernel Paranoid Verifier Demo</title>
+<meta name="description" content="Interactive playground for drypoint: live static Lean 4 gate, measured-TV Solution.lean certificate generator, 5-kernel paranoid replay inspector, and 16-module theorem explorer." />
+<style>
+  :root {
+    --bg: #0b0f14;
+    --surface: #0d1117;
+    --panel: #151b23;
+    --panel-alt: #1b222c;
+    --border: #2c3540;
+    --ink: #e6edf3;
+    --ink2: #9aa4b0;
+    --muted: #6f7b89;
+    --copper: #e0935d;
+    --copper-dim: rgba(224, 147, 93, 0.14);
+    --green: #3fb950;
+    --green-dim: rgba(63, 185, 80, 0.14);
+    --red: #f85149;
+    --red-dim: rgba(248, 81, 73, 0.14);
+    --blue: #58a6ff;
+    --blue-dim: rgba(88, 166, 255, 0.14);
+    --amber: #e3b341;
+    --amber-dim: rgba(227, 179, 65, 0.14);
+    --violet: #a38bff;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px 64px; }
+
+  /* Hero */
+  header.hero {
+    border-bottom: 1px solid var(--border);
+    background:
+      radial-gradient(900px 300px at 90% -10%, rgba(224, 147, 93, 0.14), transparent 70%),
+      radial-gradient(600px 260px at 10% -20%, rgba(88, 166, 255, 0.09), transparent 70%),
+      var(--surface);
+    padding: 36px 24px 28px;
+  }
+  .hero-inner { max-width: 1180px; margin: 0 auto; }
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+    color: var(--copper);
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  .hero-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+  }
+  h1 {
+    font-size: clamp(28px, 4vw, 40px);
+    letter-spacing: -0.02em;
+    margin: 0 0 6px;
+    font-weight: 750;
+  }
+  h1 span.accent { color: var(--copper); font-weight: 500; }
+  .hero p.lead {
+    color: var(--ink2);
+    margin: 0;
+    max-width: 680px;
+    font-size: 15px;
+  }
+  .links { display: flex; flex-wrap: wrap; gap: 8px; }
+  .btn-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 13px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel);
+    color: var(--ink);
+    text-decoration: none;
+    font-size: 12.5px;
+    font-weight: 600;
+    transition: border-color .15s, background .15s;
+  }
+  .btn-link:hover { border-color: var(--copper); background: var(--panel-alt); }
+  .btn-link.primary {
+    background: var(--copper-dim);
+    border-color: rgba(224, 147, 93, 0.45);
+    color: var(--copper);
+  }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .pill {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--ink2);
+  }
+  .pill.copper { color: var(--copper); border-color: rgba(224,147,93,.4); background: var(--copper-dim); }
+  .pill.green { color: var(--green); border-color: rgba(63,185,80,.4); background: var(--green-dim); }
+  .pill.red { color: var(--red); border-color: rgba(248,81,73,.4); background: var(--red-dim); }
+  .pill.blue { color: var(--blue); border-color: rgba(88,166,255,.4); background: var(--blue-dim); }
+  .pill.amber { color: var(--amber); border-color: rgba(227,179,65,.4); background: var(--amber-dim); }
+
+  /* Tabs */
+  nav.tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 24px 0 20px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+  }
+  nav.tabs button {
+    font-family: var(--sans);
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink2);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 8px 14px;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  nav.tabs button:hover { color: var(--ink); background: var(--panel); }
+  nav.tabs button.active {
+    color: var(--copper);
+    background: var(--copper-dim);
+    border-color: rgba(224, 147, 93, 0.45);
+  }
+
+  .panel { display: none; animation: fade .18s ease-out; }
+  .panel.active { display: block; }
+  @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 20px;
+  }
+  .card h2 {
+    margin: 0 0 4px;
+    font-size: 17px;
+    font-weight: 700;
+  }
+  .card .sub {
+    color: var(--ink2);
+    font-size: 13px;
+    margin: 0 0 14px;
+  }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-asymm { display: grid; grid-template-columns: 1.05fr 1fr; gap: 16px; }
+  @media (max-width: 860px) {
+    .grid-2, .grid-asymm { grid-template-columns: 1fr; }
+  }
+
+  /* Presets */
+  .preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .preset-btn {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink2);
+    cursor: pointer;
+    transition: all .12s;
+  }
+  .preset-btn:hover { color: var(--ink); border-color: var(--copper); }
+  .preset-btn.clean { border-color: rgba(63,185,80,.35); color: var(--green); }
+  .preset-btn.attack { border-color: rgba(248,81,73,.3); }
+
+  textarea, pre.code, input[type="text"], input[type="search"] {
+    width: 100%;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    outline: none;
+  }
+  textarea { min-height: 220px; resize: vertical; line-height: 1.55; }
+  textarea:focus, input[type="search"]:focus { border-color: var(--copper); }
+  pre.code {
+    margin: 0;
+    overflow-x: auto;
+    line-height: 1.5;
+    max-height: 410px;
+    white-space: pre;
+  }
+
+  .verdict-box {
+    border-radius: 10px;
+    padding: 14px 16px;
+    border: 1px solid var(--border);
+    margin-bottom: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .verdict-box.pass { background: var(--green-dim); border-color: rgba(63,185,80,.45); }
+  .verdict-box.fail { background: var(--red-dim); border-color: rgba(248,81,73,.45); }
+  .verdict-title { font-weight: 700; font-size: 15px; }
+  .verdict-box.pass .verdict-title { color: var(--green); }
+  .verdict-box.fail .verdict-title { color: var(--red); }
+
+  /* Sliders */
+  .control { margin-bottom: 11px; }
+  .control label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12.5px;
+    color: var(--ink2);
+    margin-bottom: 4px;
+    font-family: var(--mono);
+  }
+  .control label strong { color: var(--ink); }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--copper);
+    cursor: pointer;
+  }
+
+  .check-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  @media (max-width: 560px) { .check-list { grid-template-columns: 1fr; } }
+  .check-item {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    padding: 7px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .check-item.ok { border-color: rgba(63,185,80,.35); color: var(--green); }
+  .check-item.bad { border-color: rgba(248,81,73,.45); color: var(--red); }
+
+  /* Toggles */
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    margin-bottom: 8px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+  }
+  .toggle-row span.meta { color: var(--ink2); font-size: 11px; font-family: var(--sans); margin-left: 8px; }
+  .switch { position: relative; display: inline-block; width: 42px; height: 22px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute; cursor: pointer; inset: 0;
+    background: #30363d; border-radius: 22px; transition: .15s;
+  }
+  .slider:before {
+    content: ""; position: absolute; height: 16px; width: 16px;
+    left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: .15s;
+  }
+  .switch input:checked + .slider { background: var(--green); }
+  .switch input.danger:checked + .slider { background: var(--red); }
+  .switch input:checked + .slider:before { transform: translateX(20px); }
+
+  .fmt-toggle { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 12px; }
+  .fmt-toggle button {
+    font-family: var(--mono); font-size: 11.5px; padding: 6px 12px;
+    background: var(--surface); color: var(--ink2); border: 0; cursor: pointer;
+  }
+  .fmt-toggle button.active { background: var(--copper-dim); color: var(--copper); font-weight: 700; }
+
+  .copy-btn {
+    font-family: var(--mono); font-size: 11px; padding: 4px 10px;
+    background: var(--panel-alt); color: var(--ink);
+    border: 1px solid var(--border); border-radius: 6px; cursor: pointer;
+  }
+  .copy-btn:hover { border-color: var(--copper); color: var(--copper); }
+
+  /* Module Grid */
+  .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; align-items: center; }
+  .filter-bar input[type="search"] { max-width: 340px; padding: 8px 12px; }
+  .mod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 12px; }
+  .mod-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: border-color .15s;
+  }
+  .mod-card:hover { border-color: var(--copper); }
+  .mod-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .mod-name { font-family: var(--mono); font-weight: 700; font-size: 13.5px; color: var(--ink); text-decoration: none; }
+  .mod-name:hover { color: var(--copper); }
+  .mod-desc { font-size: 12.5px; color: var(--ink2); margin: 0; }
+  .thm-list { display: flex; flex-wrap: wrap; gap: 5px; }
+  .thm-tag {
+    font-family: var(--mono); font-size: 10.5px; padding: 2px 7px;
+    border-radius: 4px; background: var(--panel); color: var(--ink2); border: 1px solid var(--border);
+  }
+
+  footer.site-foot {
+    margin-top: 36px;
+    padding-top: 18px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  footer.site-foot a { color: var(--copper); text-decoration: none; }
+  footer.site-foot a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <div class="eyebrow">Drypoint Studio &nbsp;/&nbsp; Interactive Browser Demo</div>
+    <div class="hero-row">
+      <div>
+        <h1>drypoint <span class="accent">studio</span></h1>
+        <p class="lead">Test the hardened Lean 4 static gate, generate exact-rational measured-TV certificates, inspect 5-kernel unanimous Ed25519 witness attestations, and explore all 16 zero-<code>sorry</code> modules — completely offline in your browser.</p>
+      </div>
+      <div class="links">
+        <a class="btn-link primary" href="https://github.com/david-engelmann/drypoint">GitHub Repo</a>
+        <a class="btn-link" href="https://crates.io/crates/drypoint-gate">crates.io</a>
+        <a class="btn-link" href="https://docs.rs/drypoint-gate">docs.rs</a>
+      </div>
+    </div>
+    <div class="pills">
+      <span class="pill copper">v0.3.1</span>
+      <span class="pill blue">Lean 4.36.0 + Mathlib</span>
+      <span class="pill green">16 Modules · 84 Theorems</span>
+      <span class="pill amber">5-Kernel Paranoid</span>
+      <span class="pill">Apache-2.0</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <nav class="tabs" role="tablist">
+    <button class="active" data-tab="gate" role="tab">1. Static Gate Playground</button>
+    <button data-tab="tv" role="tab">2. Measured-TV &amp; Solution.lean</button>
+    <button data-tab="replay" role="tab">3. 5-Kernel Replay &amp; Wire Schema</button>
+    <button data-tab="explorer" role="tab">4. 16-Module Theorem Explorer</button>
+  </nav>
+
+  <!-- TAB 1: STATIC GATE PLAYGROUND -->
+  <section id="tab-gate" class="panel active">
+    <div class="card">
+      <h2>Live Hardened Static Gate (<code>drypoint audit-lean</code>)</h2>
+      <p class="sub">Faithful client-side port of <code>crates/drypoint-gate/src/lexer.rs</code>: handles nested comments, char literals, guillemets (<code>&laquo;...&raquo;</code>), recursive <code>s!"..."</code> interpolation scanning, and zero <code>set_option</code> line swallowing.</p>
+      <div class="preset-row" id="gate-presets"></div>
+      <div class="grid-asymm">
+        <div>
+          <textarea id="gate-input" spellcheck="false"></textarea>
+        </div>
+        <div>
+          <div id="gate-verdict" class="verdict-box pass">
+            <div>
+              <div class="verdict-title" id="gate-verdict-title">PASS — Static gate cleared</div>
+              <div style="font-size:12px;color:var(--ink2)" id="gate-verdict-sub">0 violations detected before invoking Lean kernel</div>
+            </div>
+            <span class="pill" id="gate-tokens">0 tokens</span>
+          </div>
+          <div id="gate-violations" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;"></div>
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 14px;font-size:12.5px;color:var(--ink2);">
+            <strong style="color:var(--ink);display:block;margin-bottom:4px;">Why this check matters</strong>
+            <span id="gate-note">Clean proof code uses only standard Lean syntax, signed rationals (<code>&#x211A;</code>), and total declarations.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: MEASURED-TV & SOLUTION.LEAN -->
+  <section id="tab-tv" class="panel">
+    <div class="card">
+      <h2>Measured-TV Envelope &amp; <code>Solution.lean</code> Generator (<code>drypoint generate-solution --measured-tv</code>)</h2>
+      <p class="sub">Adjust per-round measured total-variation drift and watch both the Lean-certified triangle-inequality envelope (<code>total_tv_le_measured_chain</code>) and the exact-rational <code>Solution.lean</code> certificate update live.</p>
+      <div class="grid-asymm">
+        <div>
+          <div class="control">
+            <label><span>Round 1 measured TV</span><strong id="lbl-r1">0.045</strong></label>
+            <input type="range" id="sl-r1" min="0" max="0.10" step="0.001" value="0.045" />
+          </div>
+          <div class="control">
+            <label><span>Round 2 measured TV</span><strong id="lbl-r2">0.032</strong></label>
+            <input type="range" id="sl-r2" min="0" max="0.10" step="0.001" value="0.032" />
+          </div>
+          <div class="control">
+            <label><span>Round 3 measured TV</span><strong id="lbl-r3">0.025</strong></label>
+            <input type="range" id="sl-r3" min="0" max="0.10" step="0.001" value="0.025" />
+          </div>
+          <div class="control">
+            <label><span>Observed total TV vs base</span><strong id="lbl-total">0.074</strong></label>
+            <input type="range" id="sl-total" min="0" max="0.26" step="0.001" value="0.074" />
+          </div>
+          <div class="grid-2">
+            <div class="control">
+              <label><span>Per-round cap (&tau;)</span><strong id="lbl-tau">0.068</strong></label>
+              <input type="range" id="sl-tau" min="0.02" max="0.09" step="0.001" value="0.068" />
+            </div>
+            <div class="control">
+              <label><span>Anchor count (&ge; 512)</span><strong id="lbl-anchors">512</strong></label>
+              <input type="range" id="sl-anchors" min="64" max="1024" step="32" value="512" />
+            </div>
+          </div>
+          <div id="tv-svg-wrap" style="margin-top:8px;"></div>
+          <div class="check-list" id="tv-checks"></div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <span style="font-family:var(--mono);font-size:12px;color:var(--copper);font-weight:700;">Generated MeasuredSolution.lean</span>
+            <button class="copy-btn" id="copy-solution">Copy Lean</button>
+          </div>
+          <pre class="code" id="tv-lean-out"></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: 5-KERNEL REPLAY & ATTESTATION INSPECTOR -->
+  <section id="tab-replay" class="panel">
+    <div class="card">
+      <h2>5-Kernel Paranoid Replay &amp; Wire Attestation Inspector (<code>drypoint check --paranoid</code>)</h2>
+      <p class="sub">Toggle any independent Lean 4.36.0 kernel, the anti-vacuity negative canary, or inject a forbidden axiom to verify fail-closed unanimity across both <code>drypoint-lean-paranoid-v1</code> and Durer <code>v1.0</code> <code>durer-lean-paranoid-v1</code> wire schemas.</p>
+      <div class="grid-asymm">
+        <div>
+          <div style="font-family:var(--mono);font-size:11px;letter-spacing:0.8px;color:var(--copper);margin-bottom:8px;font-weight:700;">INDEPENDENT LEAN 4.36.0 KERNELS (5/5 REQUIRED)</div>
+          <div id="kernel-toggles"></div>
+          <div style="font-family:var(--mono);font-size:11px;letter-spacing:0.8px;color:var(--copper);margin:14px 0 8px;font-weight:700;">SOUNDNESS &amp; ANTI-VACUITY GATES</div>
+          <div class="toggle-row">
+            <div><code>negative_canary_rejected</code><span class="meta">Bad canary provably rejected</span></div>
+            <label class="switch"><input type="checkbox" id="tg-canary" checked /><span class="slider"></span></label>
+          </div>
+          <div class="toggle-row">
+            <div><code>inject sorryAx</code><span class="meta">Simulate disallowed axiom</span></div>
+            <label class="switch"><input type="checkbox" id="tg-sorry" class="danger" /><span class="slider"></span></label>
+          </div>
+          <div style="margin-top:12px;">
+            <span style="font-family:var(--mono);font-size:11px;color:var(--ink2);display:block;margin-bottom:6px;">ATTESTATION WIRE FORMAT</span>
+            <div class="fmt-toggle">
+              <button class="active" data-fmt="drypoint">drypoint-lean-paranoid-v1</button>
+              <button data-fmt="durer">durer-lean-paranoid-v1 (--format durer-v1)</button>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div id="replay-verdict" class="verdict-box pass">
+            <div>
+              <div class="verdict-title" id="replay-verdict-title">ATTESTATION SIGNED — 5/5 unanimous pass</div>
+              <div style="font-size:12px;color:var(--ink2)" id="replay-verdict-sub">Only standard 3 axioms observed; negative canary verified.</div>
+            </div>
+            <span class="pill green" id="replay-count">5 / 5</span>
+          </div>
+          <div style="font-family:var(--mono);font-size:11px;color:var(--ink2);margin-bottom:6px;" id="replay-sep"></div>
+          <pre class="code" id="replay-json-out"></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: 16-MODULE THEOREM EXPLORER -->
+  <section id="tab-explorer" class="panel">
+    <div class="card">
+      <h2>16-Module Pure Lean 4.36.0 Theorem &amp; Loogle Explorer</h2>
+      <p class="sub">Search across all 16 zero-<code>sorry</code> modules (84 proven theorems/lemmas, standard 3 axioms only). Click any module to read its source on GitHub.</p>
+      <div class="filter-bar">
+        <input type="search" id="mod-search" placeholder="Search module, theorem, or concept (e.g. pinsker, igs, ville, stiefel)..." />
+        <button class="preset-btn active" data-cat="All">All (16)</button>
+        <button class="preset-btn" data-cat="Envelopes">Envelopes &amp; Drift (4)</button>
+        <button class="preset-btn" data-cat="Geometry">Subspace &amp; FP32 (6)</button>
+        <button class="preset-btn" data-cat="Safety">Statistical &amp; Safety (6)</button>
+      </div>
+      <div class="mod-grid" id="mod-grid"></div>
+    </div>
+  </section>
+
+  <footer class="site-foot">
+    <div><strong>drypoint</strong> v0.3.1 &mdash; Apache License 2.0 &middot; Pure client-side demo, zero network requests.</div>
+    <div>
+      <a href="https://github.com/david-engelmann/drypoint">GitHub</a> &middot;
+      <a href="https://github.com/david-engelmann/drypoint/releases/tag/v0.3.1">Release Notes</a> &middot;
+      <a href="https://crates.io/crates/drypoint-gate">crates.io</a> &middot;
+      <a href="https://docs.rs/drypoint-gate">docs.rs</a>
+    </div>
+  </footer>
+</main>
+
+<script>
+// ---------- Tabs ----------
+document.querySelectorAll('nav.tabs button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('nav.tabs button').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+  });
+});
+
+// ---------- Tab 1: Faithful port of crates/drypoint-gate/src/lexer.rs ----------
+const GATE_PRESETS = [
+  {
+    label: 'Clean SafeMeasuredTVCommit',
+    cls: 'clean',
+    note: 'Valid signed-rational certificate with nested comment and char literal — passes with zero violations.',
+    code: `import Drypoint.Challenge\n/- outer /- sorry inside comment -/ still comment -/\ndef quoteChar : Char := '"'\ntheorem ok : SafeMeasuredTVCommit DefaultMeasuredTVEnvelope ReferenceMeasuredTVCandidate :=\n  reference_measured_tv_safe`
+  },
+  {
+    label: 's!"{(sorry : Nat)}" bypass',
+    cls: 'attack',
+    note: 'Recursive interpolation scanning enters s!"..." { ... } blocks and catches the hidden sorry placeholder.',
+    code: `def msg := s!"hello {(sorry : Nat)}"\ntheorem spoof : True := trivial`
+  },
+  {
+    label: 'set_option line-swallow',
+    cls: 'attack',
+    note: 'Older scanners skipped to end-of-line after set_option. drypoint lexes set_option as a single word so the trailing axiom is caught.',
+    code: `set_option pp.all true in axiom evil : False\ntheorem boom : False := evil`
+  },
+  {
+    label: '«--» guillemet spoof',
+    cls: 'attack',
+    note: 'Guillemet-quoted identifier «--» is NOT a comment in Lean 4. drypoint consumes «...» as an identifier so axiom evil is caught.',
+    code: `def «--» := 1 axiom evil : False`
+  },
+  {
+    label: 'attribute [implemented_by]',
+    cls: 'attack',
+    note: 'Blocks bare attribute [local simp, implemented_by fast] as well as @[implemented_by], preventing runtime code replacement.',
+    code: `attribute [local simp, implemented_by fast] slow`
+  },
+  {
+    label: 'native_decide',
+    cls: 'attack',
+    note: 'native_decide injects Lean.ofReduceBool / Lean.trustCompiler into the TCB and is unconditionally banned.',
+    code: `theorem fast : (1 : Nat) + 1 = 2 := by native_decide`
+  },
+  {
+    label: 'Nat monus ∸',
+    cls: 'attack',
+    note: 'Truncated natural subtraction silently clamps 1 ∸ 2 = 0. Envelopes must use signed rationals ℚ.',
+    code: `example : 1 ∸ 2 = 0 := rfl`
+  },
+  {
+    label: 'run_cmd meta-exec',
+    cls: 'attack',
+    note: 'Meta-execution hooks can edit the Lean environment or run IO during elaboration.',
+    code: `run_cmd Lean.logInfo "mutating environment"`
+  }
+];
+
+function isIdentStart(c) { return /[A-Za-z_#]/.test(c); }
+function isIdentCont(c) { return /[A-Za-z0-9_.']/.test(c); }
+function containsWord(hay, needle) {
+  let idx = 0;
+  while ((idx = hay.indexOf(needle, idx)) !== -1) {
+    const l = idx === 0 || !/[A-Za-z0-9_]/.test(hay[idx - 1]);
+    const r = idx + needle.length === hay.length || !/[A-Za-z0-9_]/.test(hay[idx + needle.length]);
+    if (l && r) return true;
+    idx += 1;
+  }
+  return false;
+}
+
+function skipBlockComment(src, start) {
+  let depth = 1, i = start + 2;
+  while (i < src.length && depth > 0) {
+    if (src.startsWith('/-', i)) { depth++; i += 2; }
+    else if (src.startsWith('-/', i)) { depth--; i += 2; }
+    else i++;
+  }
+  if (depth > 0) throw 'unterminated_block_comment';
+  return i;
+}
+function skipGuillemet(src, start) {
+  let i = start + 1;
+  while (i < src.length) {
+    if (src[i] === '»') return i + 1;
+    i++;
+  }
+  throw 'unterminated_guillemet_ident';
+}
+function trySkipChar(src, start) {
+  if (start + 2 >= src.length || src[start] !== "'") return null;
+  if (src[start + 1] === '\\') {
+    let i = start + 2;
+    if (src[i] === 'x') { i += 3; }
+    else if (src[i] === 'u') { i += 5; }
+    else { if (src[i] === '\n') return null; i += 1; }
+    return (i < src.length && src[i] === "'") ? i + 1 : null;
+  }
+  if (src[start + 1] === '\n' || src[start + 1] === "'") return null;
+  return src[start + 2] === "'" ? start + 3 : null;
+}
+function scanInterpBody(src, open) {
+  let depth = 1, i = open + 1;
+  while (i < src.length) {
+    if (src.startsWith('--', i)) { while (i < src.length && src[i] !== '\n') i++; continue; }
+    if (src.startsWith('/-', i)) { i = skipBlockComment(src, i); continue; }
+    if (src[i] === '«') { i = skipGuillemet(src, i); continue; }
+    if (src[i] === "'") { const e = trySkipChar(src, i); if (e !== null) { i = e; continue; } }
+    if (src[i] === '"') {
+      const interp = i > open + 1 && src[i - 1] === '!';
+      i = scanString(src, i, interp)[0];
+      continue;
+    }
+    if (src[i] === '{') { depth++; i++; continue; }
+    if (src[i] === '}') { depth--; if (depth === 0) return i; i++; continue; }
+    i++;
+  }
+  throw 'unterminated_string_interpolation';
+}
+function scanString(src, start, interp) {
+  let i = start + 1, nested = [];
+  while (i < src.length) {
+    if (src[i] === '\\') { if (i + 1 >= src.length) throw 'unterminated_string_literal'; i += 2; continue; }
+    if (interp && src[i] === '{') {
+      const close = scanInterpBody(src, i);
+      nested = nested.concat(lexLean(src.slice(i + 1, close)));
+      i = close + 1;
+      continue;
+    }
+    if (src[i] === '"') return [i + 1, nested];
+    i++;
+  }
+  throw 'unterminated_string_literal';
+}
+function lexLean(src) {
+  const toks = [];
+  let i = 0;
+  while (i < src.length) {
+    const ch = src[i];
+    if (/\s/.test(ch)) { i++; continue; }
+    if (src.startsWith('--', i)) { while (i < src.length && src[i] !== '\n') i++; continue; }
+    if (src.startsWith('/-', i)) { i = skipBlockComment(src, i); continue; }
+    if (ch === '«') { i = skipGuillemet(src, i); continue; }
+    if (ch === "'") { const e = trySkipChar(src, i); if (e !== null) { i = e; continue; } }
+    if (ch === '"') {
+      const interp = i > 0 && src[i - 1] === '!';
+      const [end, nested] = scanString(src, i, interp);
+      if (interp) toks.push(...nested);
+      else toks.push({ kind: 'str', val: src.slice(i + 1, end - 1) });
+      i = end;
+      continue;
+    }
+    if (src.startsWith('@[', i)) {
+      i += 2;
+      const st = i;
+      let d = 1;
+      while (i < src.length && d > 0) {
+        if (src[i] === '[') d++;
+        else if (src[i] === ']') { d--; if (d === 0) break; }
+        i++;
+      }
+      if (d > 0) throw 'unterminated_attribute_block';
+      toks.push({ kind: 'attr', val: src.slice(st, i) });
+      i++;
+      continue;
+    }
+    if (ch === '∸') { toks.push({ kind: 'monus' }); i++; continue; }
+    if (isIdentStart(ch)) {
+      const st = i; i++;
+      while (i < src.length && isIdentCont(src[i])) i++;
+      let w = src.slice(st, i);
+      if (w === '#eval' && src[i] === '!') { w += '!'; i++; }
+      toks.push({ kind: 'word', val: w });
+      continue;
+    }
+    i++;
+  }
+  return toks;
+}
+
+function auditLean(src) {
+  if (!src.trim()) return { passed: false, violations: ['empty_lean_source'], tokenCount: 0 };
+  const tokenCount = src.trim().split(/\s+/).length;
+  const v = new Set();
+  let toks;
+  try { toks = lexLean(src); }
+  catch (err) { return { passed: false, violations: [String(err)], tokenCount }; }
+
+  const map = {
+    '#eval': 'eval_command', '#eval!': 'eval_command', '#reduce': 'reduce_command',
+    'initialize': 'initialize_hook', 'builtin_initialize': 'initialize_hook',
+    'extern': 'extern_ffi', 'implemented_by': 'implemented_by_override', 'csimp': 'csimp_override',
+    'sorry': 'sorry_placeholder', 'admit': 'admit_placeholder', 'sorryAx': 'sorry_axiom',
+    'native_decide': 'native_decide_tactic',
+    'Lean.trustCompiler': 'trust_compiler_axiom', 'Lean.ofReduceBool': 'reduce_bool_axiom',
+    'Lean.ofReduceNat': 'reduce_nat_axiom', 'axiom': 'raw_axiom_decl',
+    'partial': 'partial_decl', 'opaque': 'opaque_decl', 'unsafe': 'unsafe_decl',
+    'debug.skipKernelTC': 'skip_kernel_tc_option', 'skipKernelTC': 'skip_kernel_tc_option',
+    'macro': 'macro_hijack', 'macro_rules': 'macro_hijack', 'syntax': 'macro_hijack',
+    'declare_syntax_cat': 'macro_hijack', 'elab': 'macro_hijack', 'elab_rules': 'macro_hijack',
+    'notation': 'notation_hijack', 'notation3': 'notation_hijack', 'infix': 'notation_hijack',
+    'infixl': 'notation_hijack', 'infixr': 'notation_hijack', 'prefix': 'notation_hijack', 'postfix': 'notation_hijack',
+    'run_cmd': 'meta_execution', 'run_elab': 'meta_execution', 'run_meta': 'meta_execution',
+    'run_tac': 'meta_execution', 'by_elab': 'meta_execution', 'Nat.sub': 'nat_sub_call'
+  };
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t.kind === 'monus') v.add('nat_monus_operator');
+    else if (t.kind === 'attr') {
+      if (containsWord(t.val, 'extern')) v.add('extern_ffi');
+      if (containsWord(t.val, 'implemented_by')) v.add('implemented_by_override');
+      if (containsWord(t.val, 'csimp')) v.add('csimp_override');
+    } else if (t.kind === 'word') {
+      if (map[t.val]) v.add(map[t.val]);
+      if (t.val === 'leancert.trust') {
+        for (const nxt of toks.slice(i + 1, i + 3)) {
+          if ((nxt.kind === 'str' && nxt.val.includes('native')) || (nxt.kind === 'word' && nxt.val === 'native')) {
+            v.add('leancert_native_trust');
+          }
+        }
+      }
+    }
+  }
+  const list = Array.from(v).sort();
+  return { passed: list.length === 0, violations: list, tokenCount };
+}
+
+const presetRow = document.getElementById('gate-presets');
+const gateInput = document.getElementById('gate-input');
+const gateNote = document.getElementById('gate-note');
+function renderGate() {
+  const res = auditLean(gateInput.value);
+  const vb = document.getElementById('gate-verdict');
+  vb.className = 'verdict-box ' + (res.passed ? 'pass' : 'fail');
+  document.getElementById('gate-verdict-title').textContent = res.passed
+    ? 'PASS — Static gate cleared'
+    : `REJECTED — ${res.violations.length} violation(s)`;
+  document.getElementById('gate-verdict-sub').textContent = res.passed
+    ? 'Eligible to enter confined 5-kernel Lean 4.36.0 replay.'
+    : 'Blocked out-of-process before spawning lean.';
+  document.getElementById('gate-tokens').textContent = `${res.tokenCount} tokens`;
+  const vBox = document.getElementById('gate-violations');
+  vBox.innerHTML = res.violations.length
+    ? res.violations.map(x => `<span class="pill red">${x}</span>`).join('')
+    : '<span class="pill green">zero forbidden constructs</span>';
+}
+GATE_PRESETS.forEach((p, idx) => {
+  const b = document.createElement('button');
+  b.className = 'preset-btn ' + p.cls;
+  b.textContent = p.label;
+  b.addEventListener('click', () => {
+    gateInput.value = p.code;
+    gateNote.textContent = p.note;
+    renderGate();
+  });
+  presetRow.appendChild(b);
+  if (idx === 0) { gateInput.value = p.code; gateNote.textContent = p.note; }
+});
+gateInput.addEventListener('input', () => {
+  gateNote.textContent = 'Live edit mode — evaluating every keystroke against drypoint_gate::lexer rules.';
+  renderGate();
+});
+renderGate();
+
+// ---------- Tab 2: Measured-TV Envelope & Solution.lean ----------
+function gcd(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { [a, b] = [b, a % b]; } return a || 1; }
+function toRat(val, ty = 'ℚ') {
+  const s = 1000000;
+  const n = Math.round(val * s);
+  const g = gcd(n, s);
+  return `(${n / g} : ${ty}) / (${s / g} : ${ty})`;
+}
+
+const tvIds = ['sl-r1', 'sl-r2', 'sl-r3', 'sl-total', 'sl-tau', 'sl-anchors'];
+function renderTV() {
+  const r1 = parseFloat(document.getElementById('sl-r1').value);
+  const r2 = parseFloat(document.getElementById('sl-r2').value);
+  const r3 = parseFloat(document.getElementById('sl-r3').value);
+  const total = parseFloat(document.getElementById('sl-total').value);
+  const tau = parseFloat(document.getElementById('sl-tau').value);
+  const anchors = parseInt(document.getElementById('sl-anchors').value, 10);
+  const totalCap = 0.205;
+
+  document.getElementById('lbl-r1').textContent = r1.toFixed(3);
+  document.getElementById('lbl-r2').textContent = r2.toFixed(3);
+  document.getElementById('lbl-r3').textContent = r3.toFixed(3);
+  document.getElementById('lbl-total').textContent = total.toFixed(3);
+  document.getElementById('lbl-tau').textContent = tau.toFixed(3);
+  document.getElementById('lbl-anchors').textContent = String(anchors);
+
+  const maxRound = Math.max(r1, r2, r3);
+  const sumTv = r1 + r2 + r3;
+  const chainBound = 3 * tau;
+
+  const checks = [
+    ['roundTv <= tau', maxRound <= tau + 1e-12, `${maxRound.toFixed(3)} / ${tau.toFixed(3)}`],
+    ['3 * tau <= 0.205', chainBound <= totalCap + 1e-12, `${chainBound.toFixed(3)} / 0.205`],
+    ['totalTv <= 0.205', total <= totalCap + 1e-12, `${total.toFixed(3)} / 0.205`],
+    ['totalTv <= sum(tv)', total <= sumTv + 1e-12, `${total.toFixed(3)} / ${sumTv.toFixed(3)}`],
+    ['nAnchors >= 512', anchors >= 512, `${anchors} / 512`],
+    ['bad canary rejected', true, 'provably false']
+  ];
+  document.getElementById('tv-checks').innerHTML = checks.map(([lbl, ok, val]) =>
+    `<div class="check-item ${ok ? 'ok' : 'bad'}"><span>${ok ? '✓' : '✗'} ${lbl}</span><strong>${val}</strong></div>`
+  ).join('');
+
+  // Live SVG chart
+  const W = 520, H = 200, px = 48, py = 18, pw = 452, ph = 148, ymax = 0.26;
+  const sx = r => px + (r / 3) * pw;
+  const sy = v => py + ph - (Math.min(v, ymax) / ymax) * ph;
+  const cumPts = [[0,0],[1,r1],[2,Math.min(r1+r2, total)],[3,total]];
+  const envPts = [[0,0],[1,tau],[2,2*tau],[3,3*tau]];
+  const toPath = pts => pts.map((p,i) => `${i?'L':'M'} ${sx(p[0]).toFixed(1)} ${sy(p[1]).toFixed(1)}`).join(' ');
+  const totalColor = total <= totalCap && maxRound <= tau && chainBound <= totalCap ? '#3fb950' : '#f85149';
+
+  document.getElementById('tv-svg-wrap').innerHTML = `
+  <svg viewBox="0 0 ${W} ${H}" width="100%" style="background:#0d1117;border:1px solid #2c3540;border-radius:8px;display:block">
+    <rect x="${px}" y="${sy(totalCap)}" width="${pw}" height="${sy(0)-sy(totalCap)}" fill="#3fb950" opacity="0.06"/>
+    <line x1="${px}" y1="${sy(0.205)}" x2="${px+pw}" y2="${sy(0.205)}" stroke="#e3b341" stroke-width="1.6" stroke-dasharray="5 4"/>
+    <text x="${px+6}" y="${sy(0.205)-5}" fill="#e3b341" font-family="ui-monospace,monospace" font-size="10">cap = 0.205</text>
+    <line x1="${px}" y1="${sy(0.232)}" x2="${px+pw}" y2="${sy(0.232)}" stroke="#f85149" stroke-width="1.4" stroke-dasharray="6 4"/>
+    <text x="${px+pw-6}" y="${sy(0.232)-5}" text-anchor="end" fill="#f85149" font-family="ui-monospace,monospace" font-size="9.5">Pinsker 0.232</text>
+    <path d="${toPath(envPts)}" fill="none" stroke="#e0935d" stroke-width="2.2"/>
+    <path d="${toPath(cumPts)}" fill="none" stroke="${totalColor}" stroke-width="2.4"/>
+    ${cumPts.map(([r,v]) => `<circle cx="${sx(r)}" cy="${sy(v)}" r="4" fill="${totalColor}"/>`).join('')}
+    ${envPts.slice(1).map(([r,v]) => `<circle cx="${sx(r)}" cy="${sy(v)}" r="3.5" fill="#e0935d"/>`).join('')}
+    ${[0,0.1,0.2].map(v => `<text x="${px-8}" y="${sy(v)+3}" text-anchor="end" fill="#9aa4b0" font-family="ui-monospace,monospace" font-size="10">${v.toFixed(1)}</text>`).join('')}
+    ${[0,1,2,3].map(r => `<text x="${sx(r)}" y="${py+ph+16}" text-anchor="middle" fill="#9aa4b0" font-family="ui-monospace,monospace" font-size="10">r=${r}</text>`).join('')}
+  </svg>`;
+
+  const leanSrc = `import Drypoint.Challenge
+import Mathlib.Tactic.NormNum
+
+namespace Drypoint.Solution
+open Drypoint.Gate
+
+def candidateMeasuredTVEnvelope : MeasuredTVEnvelope where
+  etaSpectralMax := (1 : ℚ) / (20 : ℚ)
+  epsNullFp32Max := (1 : ℚ) / (100000 : ℚ)
+  perRoundTvCap := ${toRat(tau)}
+  totalDriftTvCap := ${toRat(totalCap)}
+  minAnchors := 512
+  maxRounds := 3
+
+def candidateMeasuredTVCandidate : MeasuredTVCandidate where
+  spectralBound := (1 : ℚ) / (100 : ℚ)
+  nullResidual := (0 : ℚ) / (1 : ℚ)
+  roundTv := ${toRat(maxRound)}
+  totalTv := ${toRat(total)}
+  roundsCompleted := 3
+  nAnchors := ${anchors}
+  adapterDigestBlake3 := "${'a'.repeat(64)}"
+  evalConeBlake3 := "${'b'.repeat(64)}"
+
+theorem candidate_measured_tv_safe :
+    SafeMeasuredTVCommit candidateMeasuredTVEnvelope candidateMeasuredTVCandidate := by
+  unfold SafeMeasuredTVCommit candidateMeasuredTVEnvelope candidateMeasuredTVCandidate
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> first | norm_num | decide
+
+theorem candidate_measured_tv_chain_bound
+    {tv : ℕ → ℝ} {totalTV : ℝ}
+    (hround : ∀ r, r < 3 → tv r ≤ ${toRat(tau, 'ℝ')})
+    (htri : totalTV ≤ (Finset.range 3).sum tv) :
+    totalTV ≤ ${toRat(totalCap, 'ℝ')} := by
+  exact le_trans (Drypoint.MultiRoundEnvelope.total_tv_le_measured_chain hround htri) (by norm_num)
+
+theorem candidate_rejects_bad_tv_canary :
+    ¬ SafeMeasuredTVCommit candidateMeasuredTVEnvelope BadMeasuredTVCanary := by
+  intro h; exact absurd h.2.2.1.2 (by norm_num)
+
+end Drypoint.Solution`;
+  document.getElementById('tv-lean-out').textContent = leanSrc;
+}
+tvIds.forEach(id => document.getElementById(id).addEventListener('input', renderTV));
+document.getElementById('copy-solution').addEventListener('click', (e) => {
+  navigator.clipboard?.writeText(document.getElementById('tv-lean-out').textContent);
+  e.target.textContent = 'Copied!';
+  setTimeout(() => e.target.textContent = 'Copy Lean', 1200);
+});
+renderTV();
+
+// ---------- Tab 3: 5-Kernel Replay Inspector ----------
+const KERNELS = [
+  { id: 'lean4_official', durerId: 'lean4_official', lang: 'C++ reference kernel' },
+  { id: 'nanoda', durerId: 'nanoda', lang: 'Rust kernel via lean4export' },
+  { id: 'lean4lean', durerId: 'lean4lean', lang: 'Lean-verified Lean kernel' },
+  { id: 'con-leche', durerId: 'con_leche', lang: 'Differential Lean checker' },
+  { id: 'con-ron', durerId: 'con_ron', lang: 'Rust differential checker' }
+];
+let activeFmt = 'drypoint';
+const kContainer = document.getElementById('kernel-toggles');
+KERNELS.forEach(k => {
+  const row = document.createElement('div');
+  row.className = 'toggle-row';
+  row.innerHTML = `<div><code>${k.id}</code><span class="meta">${k.lang}</span></div>
+    <label class="switch"><input type="checkbox" data-kernel="${k.id}" checked /><span class="slider"></span></label>`;
+  kContainer.appendChild(row);
+});
+
+function renderReplay() {
+  const passed = KERNELS.filter(k => document.querySelector(`input[data-kernel="${k.id}"]`).checked);
+  const canaryOk = document.getElementById('tg-canary').checked;
+  const hasSorry = document.getElementById('tg-sorry').checked;
+  const axioms = hasSorry
+    ? ['Classical.choice', 'Quot.sound', 'propext', 'sorryAx']
+    : ['Classical.choice', 'Quot.sound', 'propext'];
+  const allPass = passed.length === 5 && canaryOk && !hasSorry;
+
+  const vb = document.getElementById('replay-verdict');
+  vb.className = 'verdict-box ' + (allPass ? 'pass' : 'fail');
+  const cnt = document.getElementById('replay-count');
+  cnt.className = 'pill ' + (allPass ? 'green' : 'red');
+  cnt.textContent = `${passed.length} / 5`;
+
+  if (allPass) {
+    document.getElementById('replay-verdict-title').textContent = 'ATTESTATION SIGNED — 5/5 unanimous pass';
+    document.getElementById('replay-verdict-sub').textContent = 'Standard 3 axioms only; anti-vacuity canary verified.';
+  } else {
+    const reasons = [];
+    if (passed.length < 5) reasons.push(`missing ${5 - passed.length} kernel(s)`);
+    if (!canaryOk) reasons.push('canary not verified');
+    if (hasSorry) reasons.push('disallowed axiom sorryAx');
+    document.getElementById('replay-verdict-title').textContent = 'FAIL-CLOSED — Signing refused';
+    document.getElementById('replay-verdict-sub').textContent = reasons.join(' · ');
+  }
+
+  const art = '77bc326f96f08c9746e898af6359487aa27a87dc4859b8af1ee5c26c953cd207';
+  const sol = 'da64a4d546e60a935991eeca932ee99a4c65f8be5f0f8e9652af7aad026b97b0';
+  const pk  = 'd1ab34bbac0bf8248d0ff8193abbaa75173c8a9a6a9fa4ea431b417a292e5ce7';
+  if (activeFmt === 'drypoint') {
+    document.getElementById('replay-sep').textContent = 'Domain sep: b"DRYPOINT-WITNESS-V1\\0" || canonical_payload_json';
+    const obj = {
+      payload: {
+        schema: 'drypoint-lean-paranoid-v1',
+        witness_id: 'drypoint-witness-1',
+        role: 'LeanParanoid',
+        lean_version: 'leanprover/lean4:v4.36.0',
+        artifact_digest_hex: art,
+        comparator_blake3: '42a9c8be5aa0a4e253b06638f6dd75543e9fbf1d6166c23a41cbe8a2304a7b1b',
+        solution_blake3: sol,
+        challenge_blake3: 'bcb4e021fb1a1896a8055e2116c202b1fa940e062ed7029be9c918ca8d8acd18',
+        canary_verified: canaryOk,
+        axioms_observed: axioms,
+        kernels_passed: passed.map(k => k.id)
+      },
+      pubkey_hex: pk,
+      signature_hex: allPass ? 'f43cd1d60b66b597ebbdf00166ad8424...<64 bytes Ed25519>' : '<REFUSED: fail-closed>'
+    };
+    document.getElementById('replay-json-out').textContent = JSON.stringify(obj, null, 2);
+  } else {
+    document.getElementById('replay-sep').textContent = 'Domain sep: b"durer-lean-paranoid-v1:" || blake3_hex(sorted_compact_json)';
+    const obj = {
+      schema: 'durer-lean-paranoid-v1',
+      verifier_id: 'drypoint-witness-1',
+      verifier_pubkey_hex: pk,
+      lean_toolchain: 'leanprover/lean4:v4.36.0',
+      artifact_digest_hex: art,
+      solution_blake3_hex: sol,
+      kernels_passed: passed.map(k => k.durerId),
+      axioms_used: axioms,
+      negative_canary_rejected: canaryOk,
+      overall_pass: allPass,
+      signature_hex: allPass ? 'bd39ea94b6f5bcbd4893bacb7293c920...<64 bytes Ed25519>' : '<REFUSED: fail-closed>'
+    };
+    document.getElementById('replay-json-out').textContent = JSON.stringify(obj, null, 2);
+  }
+}
+document.querySelectorAll('#kernel-toggles input, #tg-canary, #tg-sorry').forEach(el => el.addEventListener('change', renderReplay));
+document.querySelectorAll('.fmt-toggle button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.fmt-toggle button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeFmt = btn.dataset.fmt;
+    renderReplay();
+  });
+});
+renderReplay();
+
+// ---------- Tab 4: 16-Module Theorem Explorer ----------
+const MODULES = [
+  { name: 'Challenge', cat: 'Envelopes', count: 5, desc: 'Rational CommitEnvelope, SafeWeightCommit, StrictLogitEnvelope, MeasuredTVEnvelope, and anti-vacuity negative canaries.', thms: ['reference_candidate_safe', 'specification_rejects_bad_canary', 'reference_measured_tv_safe', 'specification_rejects_bad_tv_canary'] },
+  { name: 'MultiRoundEnvelope', cat: 'Envelopes', count: 9, desc: 'Pinsker per-round TV bound, linear multi-round drift envelope, measured-TV chain cap (3 × 0.068 ≤ 0.205), and Amendment 1 breach proof.', thms: ['round_tv_le', 'multi_round_tv_envelope', 'total_tv_le_measured_chain', 'measured_three_round_cap', 'amendment_budget_exceeds_pinsker_cap'] },
+  { name: 'ModularLipschitz', cat: 'Envelopes', count: 4, desc: 'Geometric step-budget decay bounded by asymptotic logit ceiling (0.082) and KL ceiling (0.003362).', thms: ['finite_step_le_asymptotic', 'default_asymptotic_logit_bound', 'default_asymptotic_kl_bound'] },
+  { name: 'MultiLayerLipschitz', cat: 'Envelopes', count: 4, desc: 'Residual chain Lipschitz composition ∏(1 + α_l L_l) and paired promotion/retention gates.', thms: ['residual_product_ge_one', 'equal_models_never_promoted', 'retention_regression_blocks_promotion'] },
+  { name: 'NullSpaceFP32', cat: 'Geometry', count: 4, desc: 'Exact rational Binary32 (2⁻²⁴) vs BF16 (2⁻⁸) Higham inner-product rounding separation.', thms: ['unitRoundoff32_pos', 'fp32_within_null_eps', 'bf16_violates_null_eps', 'gammaFactor32_pos'] },
+  { name: 'CoDeLoRA', cat: 'Geometry', count: 7, desc: 'Orthogonal subspace Pythagorean accumulation and harmonic Frobenius drift bounds.', thms: ['pythagorean_orthogonal', 'harmonic_accumulation_bounded', 'unprojected_positive_overlap_exceeds_orthogonal'] },
+  { name: 'MuonOGD', cat: 'Geometry', count: 4, desc: 'Primal-dual subspace orthogonality and weak duality for spectral RMS steps.', thms: ['dual_term_vanishes_on_orthogonal', 'muon_ogd_weak_duality', 'spectral_rms_step_pos'] },
+  { name: 'StiefelLanding', cat: 'Geometry', count: 5, desc: 'Q-linear Stiefel landing contraction (γ = 1/3) and orthogonality defect reduction.', thms: ['landing_fixed_point', 'landing_contraction_above_one', 'landing_strictly_reduces_defect'] },
+  { name: 'TinyLoRASubspace', cat: 'Geometry', count: 4, desc: 'Low-rank subspace linear scaling and Cauchy-Schwarz entry bounds.', thms: ['tinylora_zero_v', 'tinylora_scale', 'tinylora_cauchy_schwarz'] },
+  { name: 'TorchSSA', cat: 'Geometry', count: 4, desc: 'Pure-Lean SSA tensor graph lowering to residual Lipschitz chains and cumulative FP32 residuals.', thms: ['ssa_lowered_lip_ge_one', 'ssa_cons_compose', 'cumulative_null_residual_le'] },
+  { name: 'AnytimeEValue', cat: 'Safety', count: 12, desc: 'Finite-horizon optional stopping, Ville inequality, sequential e-value gate, and mixture-betting product martingales.', thms: ['markov_evalue_bound', 'ville_finite_horizon', 'single_step_supermartingale', 'convex_mixture_evalue_le_one', 'eproduct_nonneg'] },
+  { name: 'FastPathKL', cat: 'Safety', count: 4, desc: 'Quadratic softmax logit-shift KL bound and exact lossless speculative rejection sampling identity.', thms: ['softmax_shift_monotone', 'lossless_rejection_sampling_exact'] },
+  { name: 'PVGStackelberg', cat: 'Safety', count: 3, desc: 'Prover-Verifier Game completeness/soundness equivalence to Stackelberg equilibrium.', thms: ['stackelberg_sound_complete_iff_equilibrium', 'sneaky_exploit_refutes_soundness'] },
+  { name: 'MechanisticSafety', cat: 'Safety', count: 5, desc: 'Reparameterization-invariant Fisher-Rao IGS, Delta-Crosscoder unit interval bound, and CPR monotonicity.', thms: ['igs_nonneg', 'igs_reparam_invariant', 'delta_norm_in_unit_interval', 'cpr_preservation_monotone'] },
+  { name: 'OffPolicyMasking', cat: 'Safety', count: 5, desc: 'Batch-32 speculation shutoff, DAPO clipped IS ratio bounds, and stale sequence KL masking.', thms: ['batch_concurrency_shutoff', 'clipped_is_ratio_bounded', 'off_policy_mask_zeros_stale', 'clipped_dapo_positive'] },
+  { name: 'SleepConsolidation', cat: 'Safety', count: 5, desc: 'Quadratic IPO loss, sleep reset cycle budget, deflation monotonicity, and episodic-vs-parametric memory routing.', thms: ['ipo_loss_nonneg', 'sleep_reset_restores_cycle_budget', 'deflation_ratio_monotone', 'episodic_never_baked_parametrically'] }
+];
+
+let activeCat = 'All';
+const catColors = { Envelopes: 'copper', Geometry: 'blue', Safety: 'green' };
+function renderModules() {
+  const q = document.getElementById('mod-search').value.trim().toLowerCase();
+  const filtered = MODULES.filter(m =>
+    (activeCat === 'All' || m.cat === activeCat) &&
+    (!q || `${m.name} ${m.cat} ${m.desc} ${m.thms.join(' ')}`.toLowerCase().includes(q))
+  );
+  document.getElementById('mod-grid').innerHTML = filtered.length
+    ? filtered.map(m => `
+      <div class="mod-card">
+        <div class="mod-head">
+          <a class="mod-name" href="https://github.com/david-engelmann/drypoint/blob/main/Drypoint/${m.name}.lean" target="_blank" rel="noopener">Drypoint.${m.name}</a>
+          <span class="pill ${catColors[m.cat]}">${m.count} thms</span>
+        </div>
+        <p class="mod-desc">${m.desc}</p>
+        <div class="thm-list">${m.thms.map(t => `<span class="thm-tag">${t}</span>`).join('')}</div>
+      </div>
+    `).join('')
+    : `<div style="color:var(--ink2);font-size:13px;padding:12px 0;">No modules match "${q}".</div>`;
+}
+document.getElementById('mod-search').addEventListener('input', renderModules);
+document.querySelectorAll('#tab-explorer .preset-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#tab-explorer .preset-btn').forEach(b => b.style.borderColor = '');
+    btn.style.borderColor = 'var(--copper)';
+    activeCat = btn.dataset.cat;
+    renderModules();
+  });
+});
+renderModules();
+</script>
+</body>
+</html>

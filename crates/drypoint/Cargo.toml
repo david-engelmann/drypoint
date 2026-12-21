@@ -13,4 +13,4 @@ categories = ["science", "cryptography"]
 description = "Lean 4.36.0 proof-carrying ML safety library and paranoid multi-kernel verifier"
 
 [dependencies]
-drypoint-gate = { version = "0.3.0", path = "../drypoint-gate" }
+drypoint-gate = { version = "0.3.1", path = "../drypoint-gate" }

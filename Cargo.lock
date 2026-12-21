@@ -214,14 +214,14 @@ dependencies = [
 
 [[package]]
 name = "drypoint"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "drypoint-gate",
 ]
 
 [[package]]
 name = "drypoint-cli"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "clap",
  "drypoint-gate",
@@ -233,7 +233,7 @@ dependencies = [
 
 [[package]]
 name = "drypoint-gate"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "blake3",
  "ed25519-dalek",
