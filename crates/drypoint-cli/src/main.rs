@@ -4,15 +4,17 @@ use std::process::{Command, ExitCode};
 
 use clap::{Parser, Subcommand, ValueEnum};
 use drypoint_gate::{
-    AuditPolicy, CertificateMetrics, CommitEnvelopeCert, ConfinementMode, DrypointError,
-    KernelBinaryPaths, LoogleIndex, MAX_LEAN_TOKENS, MatrixF32, MctsProver, MctsSearchConfig,
-    OpenAiCompatProver, ParanoidRunConfig, SignedWitnessAttestation, SolutionGenOptions,
-    SubprocessLeanEnv, SubprocessPantographEnv, VerificationProfile, apply_landlock_ruleset,
-    audit_comparator_config, audit_lean_source, generate_ed25519_signing_key,
+    AuditPolicy, CertificateMetrics, CommitEnvelopeCert, ConfinementMode, DURER_ATTESTATION_SCHEMA,
+    DrypointError, ExternalLeanAttestation, KernelBinaryPaths, LoogleIndex, MAX_LEAN_TOKENS,
+    MatrixF32, MctsProver, MctsSearchConfig, MeasuredTVCertificateMetrics, OpenAiCompatProver,
+    ParanoidRunConfig, SignedWitnessAttestation, SolutionGenOptions, SubprocessLeanEnv,
+    SubprocessPantographEnv, VerificationProfile, apply_landlock_ruleset, audit_comparator_config,
+    audit_lean_source, generate_ed25519_signing_key, generate_measured_tv_solution_lean,
     generate_solution_lean, load_ed25519_signing_key, query_kernel_landlock_abi,
     reject_best_effort, run_paranoid_verification, run_preflight_eacces_canary,
-    save_ed25519_signing_key, sign_paranoid_attestation, validate_abi_version,
-    verify_commit_envelope_numerics, verify_evalue_sequence, verify_paranoid_attestation,
+    save_ed25519_signing_key, sign_durer_lean_attestation, sign_paranoid_attestation,
+    validate_abi_version, verify_commit_envelope_numerics, verify_durer_lean_attestation,
+    verify_evalue_sequence, verify_paranoid_attestation,
 };
 use serde::Deserialize;
 
@@ -29,6 +31,15 @@ impl From<ProfileArg> for VerificationProfile {
             ProfileArg::OfficialOnly => Self::OfficialOnly,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, ValueEnum)]
+enum AttestationFormatArg {
+    #[default]
+    #[value(name = "drypoint-lean-paranoid-v1", alias = "drypoint-v1")]
+    DrypointV1,
+    #[value(name = "durer-v1", alias = "durer-lean-paranoid-v1")]
+    DurerV1,
 }
 
 #[derive(Parser)]
@@ -79,6 +90,9 @@ enum Commands {
         strict_logit: bool,
         #[arg(long)]
         include_evalue: bool,
+        /// Emit a measured-TV `SafeMeasuredTVCommit` + `total_tv_le_measured_chain` certificate.
+        #[arg(long)]
+        measured_tv: bool,
         #[arg(long, default_value = "Drypoint.Challenge")]
         challenge_module: String,
         #[arg(long, default_value = "Drypoint.Solution")]
@@ -120,6 +134,9 @@ enum Commands {
         artifact_digest: Option<String>,
         #[arg(long)]
         out_attestation: Option<PathBuf>,
+        /// Attestation JSON wire format (`drypoint-lean-paranoid-v1` default, or `durer-v1`).
+        #[arg(long, value_enum, default_value_t = AttestationFormatArg::DrypointV1)]
+        format: AttestationFormatArg,
     },
     /// Verify an Ed25519 LeanParanoid witness attestation JSON file.
     VerifyAttestation {
@@ -285,18 +302,30 @@ fn run(cli: Cli) -> Result<(), DrypointError> {
             out,
             strict_logit,
             include_evalue,
+            measured_tv,
             challenge_module,
             solution_namespace,
         } => {
             let raw = fs::read_to_string(&metrics)?;
-            let parsed: CertificateMetrics = serde_json::from_str(&raw)?;
             let opts = SolutionGenOptions {
                 challenge_module,
                 solution_namespace,
                 strict_logit,
                 include_evalue_gate: include_evalue,
             };
-            let src = generate_solution_lean(&parsed, &opts, out.as_deref())?;
+            let src = if measured_tv {
+                if strict_logit || include_evalue {
+                    return Err(DrypointError::InvalidInput(
+                        "--measured-tv cannot be combined with --strict-logit or --include-evalue"
+                            .to_string(),
+                    ));
+                }
+                let parsed: MeasuredTVCertificateMetrics = serde_json::from_str(&raw)?;
+                generate_measured_tv_solution_lean(&parsed, &opts, out.as_deref())?
+            } else {
+                let parsed: CertificateMetrics = serde_json::from_str(&raw)?;
+                generate_solution_lean(&parsed, &opts, out.as_deref())?
+            };
             print!("{src}");
         }
         Commands::Check {
@@ -317,10 +346,16 @@ fn run(cli: Cli) -> Result<(), DrypointError> {
             witness_id,
             artifact_digest,
             out_attestation,
+            format,
         } => {
             if paranoid && official_only {
                 return Err(DrypointError::InvalidInput(
                     "cannot pass both --paranoid and --official-only".to_string(),
+                ));
+            }
+            if format == AttestationFormatArg::DurerV1 && sign_key.is_none() {
+                return Err(DrypointError::InvalidInput(
+                    "--format durer-v1 requires --sign-key".to_string(),
                 ));
             }
             let profile = if official_only {
@@ -355,17 +390,34 @@ fn run(cli: Cli) -> Result<(), DrypointError> {
             if let Some(key_path) = sign_key {
                 let sk = load_ed25519_signing_key(&key_path)?;
                 let digest = artifact_digest.unwrap_or_else(|| report.solution_blake3.clone());
-                let att = sign_paranoid_attestation(&witness_id, &sk, &report, &digest)?;
-                if let Some(out_path) = &out_attestation {
-                    write_pretty_file(out_path, &att)?;
+                match format {
+                    AttestationFormatArg::DrypointV1 => {
+                        let att = sign_paranoid_attestation(&witness_id, &sk, &report, &digest)?;
+                        if let Some(out_path) = &out_attestation {
+                            write_pretty_file(out_path, &att)?;
+                        }
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&serde_json::json!({
+                                "report": report,
+                                "attestation": att,
+                            }))?
+                        );
+                    }
+                    AttestationFormatArg::DurerV1 => {
+                        let att = sign_durer_lean_attestation(&witness_id, &sk, &report, &digest)?;
+                        if let Some(out_path) = &out_attestation {
+                            write_pretty_file(out_path, &att)?;
+                        }
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&serde_json::json!({
+                                "report": report,
+                                "attestation": att,
+                            }))?
+                        );
+                    }
                 }
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&serde_json::json!({
-                        "report": report,
-                        "attestation": att,
-                    }))?
-                );
             } else {
                 println!("{}", serde_json::to_string_pretty(&report)?);
             }
@@ -376,18 +428,36 @@ fn run(cli: Cli) -> Result<(), DrypointError> {
             profile,
         } => {
             let raw = fs::read_to_string(&file)?;
-            let att: SignedWitnessAttestation = serde_json::from_str(&raw)?;
-            verify_paranoid_attestation(&att, pubkey_hex.as_deref(), profile.into())?;
-            println!(
-                "{}",
-                serde_json::to_string_pretty(&serde_json::json!({
-                    "verified": true,
-                    "schema": att.payload.schema,
-                    "witness_id": att.payload.witness_id,
-                    "pubkey_hex": att.pubkey_hex,
-                    "kernels_passed": att.payload.kernels_passed,
-                }))?
-            );
+            let probe: serde_json::Value = serde_json::from_str(&raw)?;
+            if probe.get("schema").and_then(serde_json::Value::as_str)
+                == Some(DURER_ATTESTATION_SCHEMA)
+            {
+                let att: ExternalLeanAttestation = serde_json::from_str(&raw)?;
+                verify_durer_lean_attestation(&att, pubkey_hex.as_deref(), profile.into())?;
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&serde_json::json!({
+                        "verified": true,
+                        "schema": att.schema,
+                        "verifier_id": att.verifier_id,
+                        "pubkey_hex": att.verifier_pubkey_hex,
+                        "kernels_passed": att.kernels_passed,
+                    }))?
+                );
+            } else {
+                let att: SignedWitnessAttestation = serde_json::from_str(&raw)?;
+                verify_paranoid_attestation(&att, pubkey_hex.as_deref(), profile.into())?;
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&serde_json::json!({
+                        "verified": true,
+                        "schema": att.payload.schema,
+                        "witness_id": att.payload.witness_id,
+                        "pubkey_hex": att.pubkey_hex,
+                        "kernels_passed": att.payload.kernels_passed,
+                    }))?
+                );
+            }
         }
         Commands::Keygen { out } => {
             let sk = generate_ed25519_signing_key()?;
@@ -540,5 +610,81 @@ mod tests {
         ])
         .unwrap();
         assert!(matches!(run(cli), Err(DrypointError::BestEffortForbidden)));
+    }
+
+    #[test]
+    fn generates_measured_tv_solution_and_parses_durer_v1_format() {
+        let dir = tempfile::tempdir().unwrap();
+        let metrics_path = dir.path().join("tv_metrics.json");
+        let sol_path = dir.path().join("MeasuredSolution.lean");
+        fs::write(
+            &metrics_path,
+            serde_json::json!({
+                "measured_spectral_bound": 0.01,
+                "eta_spectral_max": 0.05,
+                "null_space_residual": 0.0,
+                "eps_null_max": 0.00001,
+                "round_tv": 0.045,
+                "per_round_tv_cap": 0.068,
+                "total_tv": 0.074,
+                "total_drift_tv_cap": 0.205,
+                "rounds_completed": 3,
+                "max_rounds": 3,
+                "n_anchors": 512,
+                "min_anchors": 512,
+                "adapter_digest_blake3": "a".repeat(64),
+                "eval_cone_blake3": "b".repeat(64)
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let cli = Cli::try_parse_from([
+            "drypoint",
+            "generate-solution",
+            "--metrics",
+            metrics_path.to_str().unwrap(),
+            "--measured-tv",
+            "--out",
+            sol_path.to_str().unwrap(),
+        ])
+        .unwrap();
+        run(cli).unwrap();
+        let generated = fs::read_to_string(&sol_path).unwrap();
+        assert!(generated.contains("SafeMeasuredTVCommit"));
+        assert!(generated.contains("total_tv_le_measured_chain"));
+
+        // Incompatible flags fail closed.
+        let bad_cli = Cli::try_parse_from([
+            "drypoint",
+            "generate-solution",
+            "--metrics",
+            metrics_path.to_str().unwrap(),
+            "--measured-tv",
+            "--strict-logit",
+        ])
+        .unwrap();
+        assert!(matches!(run(bad_cli), Err(DrypointError::InvalidInput(_))));
+
+        // --format durer-v1 parses and requires --sign-key.
+        let check_cli = Cli::try_parse_from([
+            "drypoint",
+            "check",
+            "--project",
+            ".",
+            "--comparator",
+            "comparator.json",
+            "--solution",
+            sol_path.to_str().unwrap(),
+            "--theorem",
+            "Drypoint.Solution.candidate_measured_tv_safe",
+            "--format",
+            "durer-v1",
+        ])
+        .unwrap();
+        assert!(matches!(
+            run(check_cli),
+            Err(DrypointError::InvalidInput(_))
+        ));
     }
 }

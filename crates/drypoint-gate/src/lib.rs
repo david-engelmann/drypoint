@@ -23,14 +23,18 @@ pub mod prover;
 pub mod sandbox;
 
 pub use attestation::{
-    ATTESTATION_SCHEMA, LeanParanoidPayload, SignedWitnessAttestation, WITNESS_DOMAIN_SEP,
-    WitnessRole, blake3_hex, canonical_attestation_message, enforce_keyfile_permissions,
-    generate_ed25519_signing_key, load_ed25519_signing_key, save_ed25519_signing_key,
-    sign_domain_separated_bytes, sign_paranoid_attestation, validate_hex_32,
+    ATTESTATION_SCHEMA, AttestationFormat, DURER_ATTESTATION_SCHEMA,
+    DURER_LEAN_PARANOID_DOMAIN_SEP, ExternalLeanAttestation, LeanParanoidPayload,
+    SignedWitnessAttestation, WITNESS_DOMAIN_SEP, WitnessRole, blake3_hex,
+    canonical_attestation_message, canonical_durer_attestation_message,
+    enforce_keyfile_permissions, generate_ed25519_signing_key, load_ed25519_signing_key,
+    save_ed25519_signing_key, sign_domain_separated_bytes, sign_durer_lean_attestation,
+    sign_paranoid_attestation, validate_hex_32, verify_durer_lean_attestation,
     verify_paranoid_attestation,
 };
 pub use codegen::{
-    CertificateMetrics, SolutionGenOptions, float_to_rational_expr, generate_solution_lean,
+    CertificateMetrics, MeasuredTVCertificateMetrics, SolutionGenOptions, float_to_rational_expr,
+    generate_measured_tv_solution_lean, generate_solution_lean,
 };
 pub use comparator::{
     ComparatorConfig, FORBIDDEN_AXIOMS, KernelKind, PARANOID_KERNELS, PERMITTED_AXIOMS,

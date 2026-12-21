@@ -2,6 +2,15 @@
 
 All notable changes to `drypoint` are documented in this file.
 
+## [0.3.0] - 2026-12-21
+
+### Added
+- `Drypoint.MultiRoundEnvelope` zero-`sorry` Lean 4.36.0 module (`PinskerRound`, `round_tv_le`, `sum_range_le`, `multi_round_tv_envelope`, `default_budget_rho`, `default_total_drift_cap`, `total_tv_le_measured_chain`, `measured_total_drift_cap`, `measured_three_round_cap`, `amendment_budget_exceeds_pinsker_cap`), wired into `Drypoint.lean`, CI axiom checks, and 5-kernel replay.
+- Backward-compatible measured-TV commit envelope in `Drypoint.Challenge` (`MeasuredTVEnvelope`, `MeasuredTVCandidate`, `SafeMeasuredTVCommit`, `DefaultMeasuredTVEnvelope`, `ReferenceMeasuredTVCandidate`, `BadMeasuredTVCanary`, `reference_measured_tv_safe`, `specification_rejects_bad_tv_canary`).
+- `MeasuredTVCertificateMetrics`, `generate_measured_tv_solution_lean`, and `drypoint generate-solution --measured-tv` emitting static-gate-compliant `SafeMeasuredTVCommit` + `Drypoint.MultiRoundEnvelope.total_tv_le_measured_chain` `Solution.lean` certificates.
+- Durer `v1.0` interoperable `durer-lean-paranoid-v1` attestation support (`ExternalLeanAttestation`, `sign_durer_lean_attestation`, `verify_durer_lean_attestation`, `canonical_durer_attestation_message`, `drypoint check --format durer-v1`), matching Durer's `verify_external_lean_attestation` schema and Ed25519 domain separation bit-for-bit, plus auto-detection in `drypoint verify-attestation`.
+- `LoogleIndex` entries for `Drypoint.Gate.reference_measured_tv_safe` and `Drypoint.MultiRoundEnvelope.total_tv_le_measured_chain`.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

@@ -1,5 +1,5 @@
 name = "drypoint"
-version = "0.2.0"
+version = "0.3.0"
 leanVersion = "leanprover/lean4:v4.36.0"
 
 [[require]]

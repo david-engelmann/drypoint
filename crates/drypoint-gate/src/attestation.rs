@@ -12,8 +12,40 @@ use crate::kernel::ParanoidReport;
 /// Schema identifier for open-standard `drypoint` witness attestations.
 pub const ATTESTATION_SCHEMA: &str = "drypoint-lean-paranoid-v1";
 
+/// Schema identifier for Durer `v1.0` interoperable external Lean attestations.
+pub const DURER_ATTESTATION_SCHEMA: &str = "durer-lean-paranoid-v1";
+
 /// Domain separator prefixed to canonical bytes signed by `LeanParanoid` witnesses.
 pub const WITNESS_DOMAIN_SEP: &[u8] = b"DRYPOINT-WITNESS-V1\0";
+
+/// Domain separator prefixed to BLAKE3 hex digests signed for `durer-lean-paranoid-v1`.
+pub const DURER_LEAN_PARANOID_DOMAIN_SEP: &[u8] = b"durer-lean-paranoid-v1:";
+
+/// Output wire format for signed Lean `--paranoid` attestations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum AttestationFormat {
+    #[default]
+    DrypointV1,
+    DurerV1,
+}
+
+/// Signed external Lean `--paranoid` witness attestation matching Durer `v1.0`
+/// `ExternalLeanAttestation` (`durer-lean-paranoid-v1`) bit-for-bit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExternalLeanAttestation {
+    pub schema: String,
+    pub verifier_id: String,
+    pub verifier_pubkey_hex: String,
+    pub lean_toolchain: String,
+    pub artifact_digest_hex: String,
+    pub solution_blake3_hex: String,
+    pub kernels_passed: Vec<String>,
+    pub axioms_used: Vec<String>,
+    pub negative_canary_rejected: bool,
+    pub overall_pass: bool,
+    pub signature_hex: String,
+}
 
 /// Witness role emitted by `drypoint`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -269,6 +301,178 @@ pub fn verify_paranoid_attestation(
     Ok(())
 }
 
+/// Validate that a hex string encodes exactly 32 bytes with no surrounding whitespace.
+fn validate_hex_32_strict(digest_hex: &str) -> Result<[u8; 32], DrypointError> {
+    if digest_hex.len() != 64 || !digest_hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(DrypointError::InvalidDigest(format!(
+            "expected 64-char hex digest, got length {}",
+            digest_hex.len()
+        )));
+    }
+    validate_hex_32(digest_hex)
+}
+
+fn durer_kernel_name(kernel: KernelKind) -> &'static str {
+    match kernel {
+        KernelKind::ConLeche => "con_leche",
+        KernelKind::ConRon => "con_ron",
+        other => other.as_str(),
+    }
+}
+
+fn parse_durer_kernel_name(name: &str) -> Result<KernelKind, DrypointError> {
+    match name.trim() {
+        "con_leche" => Ok(KernelKind::ConLeche),
+        "con_ron" => Ok(KernelKind::ConRon),
+        other => other.parse(),
+    }
+}
+
+/// Build the canonical byte message signed for `durer-lean-paranoid-v1`, matching Durer's
+/// `canonical_lean_attestation_message` bit-for-bit (alphabetical JSON -> BLAKE3 hex -> domain sep).
+pub fn canonical_durer_attestation_message(att: &ExternalLeanAttestation) -> Vec<u8> {
+    let payload = serde_json::json!({
+        "artifact_digest_hex": att.artifact_digest_hex,
+        "axioms_used": att.axioms_used,
+        "kernels_passed": att.kernels_passed,
+        "lean_toolchain": att.lean_toolchain,
+        "negative_canary_rejected": att.negative_canary_rejected,
+        "overall_pass": att.overall_pass,
+        "schema": att.schema,
+        "solution_blake3_hex": att.solution_blake3_hex,
+        "verifier_id": att.verifier_id,
+        "verifier_pubkey_hex": att.verifier_pubkey_hex,
+    });
+    let digest = blake3_hex(payload.to_string().as_bytes());
+    let mut msg = Vec::with_capacity(DURER_LEAN_PARANOID_DOMAIN_SEP.len() + digest.len());
+    msg.extend_from_slice(DURER_LEAN_PARANOID_DOMAIN_SEP);
+    msg.extend_from_slice(digest.as_bytes());
+    msg
+}
+
+/// Sign a `ParanoidReport` into a Durer `v1.0` interoperable `durer-lean-paranoid-v1` attestation.
+/// Fails closed if verification did not pass or the negative canary was not verified.
+pub fn sign_durer_lean_attestation(
+    verifier_id: &str,
+    signing_key: &SigningKey,
+    report: &ParanoidReport,
+    artifact_digest_hex: &str,
+) -> Result<ExternalLeanAttestation, DrypointError> {
+    validate_hex_32_strict(artifact_digest_hex)?;
+    validate_hex_32_strict(&report.solution_blake3)?;
+    if !report.passed || !report.canary_verified || report.verdicts.is_empty() {
+        return Err(DrypointError::AttestationRejected(
+            "cannot sign failed or unverified ParanoidReport".to_string(),
+        ));
+    }
+    if !report.verdicts.iter().all(|v| v.passed) {
+        return Err(DrypointError::AttestationRejected(
+            "one or more kernel verdicts did not pass".to_string(),
+        ));
+    }
+
+    let verifier_pubkey_hex = hex::encode(signing_key.verifying_key().to_bytes());
+    let mut att = ExternalLeanAttestation {
+        schema: DURER_ATTESTATION_SCHEMA.to_string(),
+        verifier_id: verifier_id.to_string(),
+        verifier_pubkey_hex,
+        lean_toolchain: report.lean_version.clone(),
+        artifact_digest_hex: artifact_digest_hex.to_string(),
+        solution_blake3_hex: report.solution_blake3.clone(),
+        kernels_passed: report
+            .verdicts
+            .iter()
+            .map(|v| durer_kernel_name(v.kernel).to_string())
+            .collect(),
+        axioms_used: report.axioms_union.clone(),
+        negative_canary_rejected: report.canary_verified,
+        overall_pass: report.passed,
+        signature_hex: String::new(),
+    };
+    let msg = canonical_durer_attestation_message(&att);
+    let sig: Signature = signing_key.sign(&msg);
+    att.signature_hex = hex::encode(sig.to_bytes());
+    Ok(att)
+}
+
+/// Fail-closed verification of a Durer `v1.0` `ExternalLeanAttestation` (`durer-lean-paranoid-v1`)
+/// against an optional pinned public key and required kernel profile.
+pub fn verify_durer_lean_attestation(
+    att: &ExternalLeanAttestation,
+    expected_pubkey_hex: Option<&str>,
+    profile: VerificationProfile,
+) -> Result<(), DrypointError> {
+    if att.schema != DURER_ATTESTATION_SCHEMA {
+        return Err(DrypointError::AttestationRejected(format!(
+            "unexpected schema '{}'",
+            att.schema
+        )));
+    }
+    if !att.overall_pass {
+        return Err(DrypointError::AttestationRejected(
+            "external attestation recorded overall_pass=false".to_string(),
+        ));
+    }
+    if !att.negative_canary_rejected {
+        return Err(DrypointError::AttestationRejected(
+            "external attestation failed negative_canary_rejected check".to_string(),
+        ));
+    }
+    if att.kernels_passed.is_empty() {
+        return Err(DrypointError::AttestationRejected(
+            "external attestation recorded zero passing kernels".to_string(),
+        ));
+    }
+
+    validate_hex_32_strict(&att.artifact_digest_hex)?;
+    validate_hex_32_strict(&att.solution_blake3_hex)?;
+
+    let permitted: BTreeSet<&str> = PERMITTED_AXIOMS.iter().copied().collect();
+    for ax in &att.axioms_used {
+        if !permitted.contains(ax.as_str()) {
+            return Err(DrypointError::AttestationRejected(format!(
+                "disallowed axiom '{ax}' in attestation"
+            )));
+        }
+    }
+
+    let mut passed_set = BTreeSet::new();
+    for name in &att.kernels_passed {
+        passed_set.insert(parse_durer_kernel_name(name)?);
+    }
+    for req_kernel in profile.required_kernels() {
+        if !passed_set.contains(&req_kernel) {
+            return Err(DrypointError::AttestationRejected(format!(
+                "missing required kernel verdict '{}'",
+                req_kernel.as_str()
+            )));
+        }
+    }
+
+    let pk_bytes = validate_hex_32_strict(&att.verifier_pubkey_hex)?;
+    if let Some(pinned) = expected_pubkey_hex {
+        let pinned_bytes = validate_hex_32(pinned)?;
+        if pinned_bytes != pk_bytes {
+            return Err(DrypointError::InvalidSignature(
+                "attestation public key does not match pinned key".to_string(),
+            ));
+        }
+    }
+
+    let vk = VerifyingKey::from_bytes(&pk_bytes)
+        .map_err(|e| DrypointError::InvalidSignature(format!("invalid Ed25519 pubkey: {e}")))?;
+    let sig_bytes = hex::decode(att.signature_hex.trim())
+        .map_err(|e| DrypointError::InvalidSignature(format!("invalid signature hex: {e}")))?;
+    let sig_arr: [u8; 64] = sig_bytes.try_into().map_err(|v: Vec<u8>| {
+        DrypointError::InvalidSignature(format!("expected 64 signature bytes, got {}", v.len()))
+    })?;
+    let sig = Signature::from_bytes(&sig_arr);
+    let msg = canonical_durer_attestation_message(att);
+    vk.verify_strict(&msg, &sig)
+        .map_err(|e| DrypointError::InvalidSignature(format!("Ed25519 verify failed: {e}")))?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -319,5 +523,71 @@ mod tests {
         att.payload.canary_verified = true;
         att.payload.axioms_observed.push("sorryAx".to_string());
         assert!(verify_paranoid_attestation(&att, None, VerificationProfile::Paranoid).is_err());
+    }
+
+    #[test]
+    fn durer_v1_attestation_matches_canonical_wire_format_and_fails_closed() {
+        let sk = generate_ed25519_signing_key().unwrap();
+        let report = sample_report(VerificationProfile::Paranoid.required_kernels());
+        let artifact = blake3_hex(b"adapter-weights");
+        let att = sign_durer_lean_attestation("drypoint-v0.3", &sk, &report, &artifact).unwrap();
+
+        assert_eq!(att.schema, "durer-lean-paranoid-v1");
+        assert_eq!(
+            att.kernels_passed,
+            vec![
+                "lean4_official",
+                "nanoda",
+                "lean4lean",
+                "con_leche",
+                "con_ron"
+            ]
+        );
+        assert_eq!(att.solution_blake3_hex, report.solution_blake3);
+        assert!(att.negative_canary_rejected);
+        assert!(att.overall_pass);
+
+        // Independently recompute Durer's exact canonical message bytes.
+        let expected_json = format!(
+            "{{\"artifact_digest_hex\":{},\"axioms_used\":{},\"kernels_passed\":{},\"lean_toolchain\":{},\"negative_canary_rejected\":true,\"overall_pass\":true,\"schema\":\"durer-lean-paranoid-v1\",\"solution_blake3_hex\":{},\"verifier_id\":{},\"verifier_pubkey_hex\":{}}}",
+            serde_json::to_string(&att.artifact_digest_hex).unwrap(),
+            serde_json::to_string(&att.axioms_used).unwrap(),
+            serde_json::to_string(&att.kernels_passed).unwrap(),
+            serde_json::to_string(&att.lean_toolchain).unwrap(),
+            serde_json::to_string(&att.solution_blake3_hex).unwrap(),
+            serde_json::to_string(&att.verifier_id).unwrap(),
+            serde_json::to_string(&att.verifier_pubkey_hex).unwrap(),
+        );
+        let expected_digest = blake3_hex(expected_json.as_bytes());
+        let mut expected_msg = b"durer-lean-paranoid-v1:".to_vec();
+        expected_msg.extend_from_slice(expected_digest.as_bytes());
+        assert_eq!(canonical_durer_attestation_message(&att), expected_msg);
+
+        // Strict round-trip JSON check (no extra fields).
+        let json_str = serde_json::to_string_pretty(&att).unwrap();
+        let decoded: ExternalLeanAttestation = serde_json::from_str(&json_str).unwrap();
+        verify_durer_lean_attestation(
+            &decoded,
+            Some(&att.verifier_pubkey_hex),
+            VerificationProfile::Paranoid,
+        )
+        .unwrap();
+
+        // Tampering any field or adding disallowed axiom fails closed.
+        let mut bad = decoded.clone();
+        bad.negative_canary_rejected = false;
+        assert!(verify_durer_lean_attestation(&bad, None, VerificationProfile::Paranoid).is_err());
+
+        let mut bad_ax = decoded.clone();
+        bad_ax.axioms_used.push("sorryAx".to_string());
+        assert!(
+            verify_durer_lean_attestation(&bad_ax, None, VerificationProfile::Paranoid).is_err()
+        );
+
+        let mut bad_len = decoded;
+        bad_len.artifact_digest_hex = format!(" {} ", bad_len.artifact_digest_hex);
+        assert!(
+            verify_durer_lean_attestation(&bad_len, None, VerificationProfile::Paranoid).is_err()
+        );
     }
 }

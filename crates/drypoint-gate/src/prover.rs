@@ -42,6 +42,18 @@ impl Default for LoogleIndex {
                     &["envelope", "safe", "commit", "rational"],
                 ),
                 entry(
+                    "Drypoint.Gate.reference_measured_tv_safe",
+                    "Drypoint.Challenge",
+                    "SafeMeasuredTVCommit DefaultMeasuredTVEnvelope ReferenceMeasuredTVCandidate",
+                    &["envelope", "measured", "tv", "safe", "commit"],
+                ),
+                entry(
+                    "Drypoint.MultiRoundEnvelope.total_tv_le_measured_chain",
+                    "Drypoint.MultiRoundEnvelope",
+                    "Measured per-round TV <= tau implies total TV <= n * tau",
+                    &["measured", "tv", "pinsker", "multi", "round", "envelope"],
+                ),
+                entry(
                     "Drypoint.ModularLipschitz.finite_step_le_asymptotic",
                     "Drypoint.ModularLipschitz",
                     "Finite-step geometric decay drift <= asymptoticLogitCeiling",
