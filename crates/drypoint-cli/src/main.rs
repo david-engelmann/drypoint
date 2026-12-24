@@ -4,19 +4,19 @@ use std::process::{Command, ExitCode};
 
 use clap::{Parser, Subcommand, ValueEnum};
 use drypoint_gate::{
-    AuditPolicy, CertificateMetrics, CommitEnvelopeCert, ConfinementMode, DURER_ATTESTATION_SCHEMA,
-    DrypointError, ExternalLeanAttestation, KernelBinaryPaths, LoogleIndex, MAX_LEAN_TOKENS,
-    MatrixF32, MctsProver, MctsSearchConfig, MeasuredTVCertificateMetrics, MeasuredTVEnvelopeCert,
-    OpenAiCompatProver, ParanoidRunConfig, SignedWitnessAttestation, SolutionGenOptions,
-    SubprocessLeanEnv, SubprocessPantographEnv, VerificationProfile, apply_landlock_ruleset,
-    audit_comparator_config, audit_lean_source, compute_artifact_digest,
-    compute_canonical_dir_digest, generate_ed25519_signing_key, generate_measured_tv_solution_lean,
-    generate_solution_lean, load_ed25519_signing_key, query_kernel_landlock_abi,
-    reject_best_effort, run_paranoid_verification, run_preflight_eacces_canary,
-    save_ed25519_signing_key, sign_durer_lean_attestation, sign_paranoid_attestation,
-    validate_abi_version, validate_hex_32, verify_commit_envelope_numerics,
-    verify_durer_lean_attestation, verify_evalue_sequence, verify_measured_tv_envelope,
-    verify_paranoid_attestation,
+    AuditPolicy, BatchLeanAuditItem, BatchLeanAuditReport, CertificateMetrics, CommitEnvelopeCert,
+    ConfinementMode, DURER_ATTESTATION_SCHEMA, DrypointError, ExternalLeanAttestation,
+    KernelBinaryPaths, LoogleIndex, MAX_LEAN_TOKENS, MatrixF32, MctsProver, MctsSearchConfig,
+    MeasuredTVCertificateMetrics, MeasuredTVEnvelopeCert, OpenAiCompatProver, ParanoidRunConfig,
+    SignedWitnessAttestation, SolutionGenOptions, SubprocessLeanEnv, SubprocessPantographEnv,
+    VerificationProfile, apply_landlock_ruleset, audit_comparator_config, audit_lean_directory,
+    audit_lean_source, compute_artifact_digest, compute_canonical_dir_digest,
+    generate_ed25519_signing_key, generate_measured_tv_solution_lean, generate_solution_lean,
+    load_ed25519_signing_key, query_kernel_landlock_abi, reject_best_effort, render_audit_sarif,
+    run_paranoid_verification, run_preflight_eacces_canary, save_ed25519_signing_key,
+    sign_durer_lean_attestation, sign_paranoid_attestation, validate_abi_version, validate_hex_32,
+    verify_commit_envelope_numerics, verify_durer_lean_attestation, verify_evalue_sequence,
+    verify_measured_tv_envelope, verify_paranoid_attestation,
 };
 use serde::Deserialize;
 
@@ -61,14 +61,19 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Out-of-process comment-aware static AST & token gate on a Lean 4 file.
+    /// Out-of-process comment-aware static AST & token gate on a Lean 4 file or directory.
     AuditLean {
-        #[arg(long)]
-        file: PathBuf,
+        #[arg(long, conflicts_with = "dir")]
+        file: Option<PathBuf>,
+        #[arg(long, conflicts_with = "file")]
+        dir: Option<PathBuf>,
         #[arg(long, default_value_t = MAX_LEAN_TOKENS)]
         max_tokens: usize,
         #[arg(long)]
         allow_axioms: bool,
+        /// Emit SARIF 2.1.0 JSON for GitHub Code Scanning / CI annotations.
+        #[arg(long)]
+        sarif: bool,
     },
     /// Audit comparator.json for the 3 permitted axioms, compiler bans, and kernel profile.
     AuditComparator {
@@ -283,27 +288,75 @@ fn run(cli: Cli) -> Result<(), DrypointError> {
     match cmd {
         Commands::AuditLean {
             file,
+            dir,
             max_tokens,
             allow_axioms,
+            sarif,
         } => {
-            if !file.is_file() {
-                return Err(DrypointError::NotFound(format!(
-                    "Lean file not found: {}",
-                    file.display()
-                )));
-            }
-            let src = fs::read_to_string(&file)?;
-            let res = audit_lean_source(
-                &src,
-                &AuditPolicy {
-                    max_tokens,
-                    allow_axioms_decl: allow_axioms,
-                    forbid_opaque: true,
-                },
-            );
-            println!("{}", serde_json::to_string_pretty(&res)?);
-            if !res.passed {
-                return Err(DrypointError::StaticGate(res.violations.join(", ")));
+            let policy = AuditPolicy {
+                max_tokens,
+                allow_axioms_decl: allow_axioms,
+                forbid_opaque: true,
+            };
+            match (file, dir) {
+                (Some(file_path), None) => {
+                    if !file_path.is_file() {
+                        return Err(DrypointError::NotFound(format!(
+                            "Lean file not found: {}",
+                            file_path.display()
+                        )));
+                    }
+                    let src = fs::read_to_string(&file_path)?;
+                    let res = audit_lean_source(&src, &policy);
+                    if sarif {
+                        let report = BatchLeanAuditReport {
+                            passed: res.passed,
+                            files_checked: 1,
+                            files_failed: usize::from(!res.passed),
+                            total_tokens: res.token_count,
+                            results: vec![BatchLeanAuditItem {
+                                path: file_path.display().to_string(),
+                                result: res.clone(),
+                            }],
+                        };
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&render_audit_sarif(&report))?
+                        );
+                    } else {
+                        println!("{}", serde_json::to_string_pretty(&res)?);
+                    }
+                    if !res.passed {
+                        return Err(DrypointError::StaticGate(res.violations.join(", ")));
+                    }
+                }
+                (None, Some(dir_path)) => {
+                    let report = audit_lean_directory(&dir_path, &policy)?;
+                    if sarif {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&render_audit_sarif(&report))?
+                        );
+                    } else {
+                        println!("{}", serde_json::to_string_pretty(&report)?);
+                    }
+                    if !report.passed {
+                        let summary: Vec<String> = report
+                            .results
+                            .iter()
+                            .filter(|item| !item.result.passed)
+                            .map(|item| {
+                                format!("{}: {}", item.path, item.result.violations.join(", "))
+                            })
+                            .collect();
+                        return Err(DrypointError::StaticGate(summary.join("; ")));
+                    }
+                }
+                _ => {
+                    return Err(DrypointError::InvalidInput(
+                        "audit-lean requires exactly one of --file or --dir".to_string(),
+                    ));
+                }
             }
         }
         Commands::AuditComparator { file, profile } => {

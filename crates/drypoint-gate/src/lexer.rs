@@ -1,6 +1,11 @@
 use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::error::DrypointError;
 
 /// Default maximum whitespace-delimited token budget accepted by the static Lean 4 scanner.
 pub const MAX_LEAN_TOKENS: usize = 5_000_000;
@@ -29,6 +34,23 @@ pub struct StaticAuditResult {
     pub passed: bool,
     pub violations: Vec<String>,
     pub token_count: usize,
+}
+
+/// One file's result inside a batch directory static gate report.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BatchLeanAuditItem {
+    pub path: String,
+    pub result: StaticAuditResult,
+}
+
+/// Aggregate result of running the static Lean 4 gate across a directory tree.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BatchLeanAuditReport {
+    pub passed: bool,
+    pub files_checked: usize,
+    pub files_failed: usize,
+    pub total_tokens: usize,
+    pub results: Vec<BatchLeanAuditItem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -536,6 +558,153 @@ pub fn audit_solution_source(
     )
 }
 
+fn collect_lean_files(
+    root: &Path,
+    dir: &Path,
+    out: &mut Vec<(String, PathBuf)>,
+) -> Result<(), DrypointError> {
+    let mut entries: Vec<PathBuf> = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        entries.push(entry?.path());
+    }
+    entries.sort();
+    for path in entries {
+        let meta = fs::symlink_metadata(&path)?;
+        if meta.file_type().is_symlink() {
+            return Err(DrypointError::InvalidInput(format!(
+                "symlink not allowed in Lean audit directory: {}",
+                path.display()
+            )));
+        }
+        if meta.is_dir() {
+            collect_lean_files(root, &path, out)?;
+        } else if meta.is_file() && path.extension().and_then(|e| e.to_str()) == Some("lean") {
+            let rel = path
+                .strip_prefix(root)
+                .map_err(|e| DrypointError::InvalidInput(e.to_string()))?
+                .to_string_lossy()
+                .replace('\\', "/");
+            out.push((rel, path));
+        }
+    }
+    Ok(())
+}
+
+/// Recursively audit every `.lean` file under `dir`, rejecting symlinks and empty directories.
+pub fn audit_lean_directory(
+    dir: &Path,
+    policy: &AuditPolicy,
+) -> Result<BatchLeanAuditReport, DrypointError> {
+    let meta = fs::symlink_metadata(dir).map_err(|_| {
+        DrypointError::NotFound(format!("Lean directory not found: {}", dir.display()))
+    })?;
+    if meta.file_type().is_symlink() {
+        return Err(DrypointError::InvalidInput(format!(
+            "symlink not allowed for Lean audit directory: {}",
+            dir.display()
+        )));
+    }
+    if !meta.is_dir() {
+        return Err(DrypointError::NotFound(format!(
+            "Lean directory not found: {}",
+            dir.display()
+        )));
+    }
+
+    let mut files = Vec::new();
+    collect_lean_files(dir, dir, &mut files)?;
+    if files.is_empty() {
+        return Err(DrypointError::InvalidInput(format!(
+            "no .lean files found in directory: {}",
+            dir.display()
+        )));
+    }
+    files.sort_by(|a, b| a.0.cmp(&b.0));
+
+    let mut results = Vec::with_capacity(files.len());
+    let mut files_failed = 0usize;
+    let mut total_tokens = 0usize;
+    for (rel, full_path) in files {
+        let src = fs::read_to_string(&full_path)?;
+        let result = audit_lean_source(&src, policy);
+        if !result.passed {
+            files_failed += 1;
+        }
+        total_tokens += result.token_count;
+        results.push(BatchLeanAuditItem { path: rel, result });
+    }
+
+    Ok(BatchLeanAuditReport {
+        passed: files_failed == 0,
+        files_checked: results.len(),
+        files_failed,
+        total_tokens,
+        results,
+    })
+}
+
+/// Render a `BatchLeanAuditReport` as a SARIF 2.1.0 JSON document for GitHub Code Scanning / CI.
+pub fn render_audit_sarif(report: &BatchLeanAuditReport) -> Value {
+    let mut rule_ids = BTreeSet::new();
+    let mut sarif_results = Vec::new();
+
+    for item in &report.results {
+        for violation in &item.result.violations {
+            let rule_id = violation
+                .split(':')
+                .next()
+                .unwrap_or(violation.as_str())
+                .to_string();
+            rule_ids.insert(rule_id.clone());
+            sarif_results.push(json!({
+                "ruleId": rule_id,
+                "level": "error",
+                "message": {
+                    "text": format!("drypoint static gate rejected {}: {}", item.path, violation)
+                },
+                "locations": [{
+                    "physicalLocation": {
+                        "artifactLocation": {
+                            "uri": item.path
+                        }
+                    }
+                }]
+            }));
+        }
+    }
+
+    let rules: Vec<Value> = rule_ids
+        .into_iter()
+        .map(|id| {
+            json!({
+                "id": id,
+                "name": id,
+                "shortDescription": {
+                    "text": format!("Lean static gate rule: {id}")
+                },
+                "defaultConfiguration": {
+                    "level": "error"
+                }
+            })
+        })
+        .collect();
+
+    json!({
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {
+                "driver": {
+                    "name": "drypoint",
+                    "informationUri": "https://github.com/david-engelmann/drypoint",
+                    "rules": rules
+                }
+            },
+            "results": sarif_results
+        }]
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -595,6 +764,67 @@ mod tests {
         ] {
             let bad = audit_solution_source(snippet, MAX_LEAN_TOKENS, false);
             assert!(!bad.passed, "should reject snippet: {snippet}");
+        }
+    }
+
+    #[test]
+    fn batch_directory_audit_and_sarif_output() {
+        let dir = tempfile::tempdir().unwrap();
+        let nested = dir.path().join("sub");
+        fs::create_dir_all(&nested).unwrap();
+
+        let empty_dir = tempfile::tempdir().unwrap();
+        assert!(audit_lean_directory(empty_dir.path(), &AuditPolicy::default()).is_err());
+
+        fs::write(
+            dir.path().join("A.lean"),
+            "theorem ok : (1 : Int) + 1 = 2 := by decide\n",
+        )
+        .unwrap();
+        fs::write(dir.path().join("notes.txt"), "sorry axiom\n").unwrap();
+
+        let clean_report = audit_lean_directory(dir.path(), &AuditPolicy::default()).unwrap();
+        assert!(clean_report.passed);
+        assert_eq!(clean_report.files_checked, 1);
+        assert_eq!(clean_report.files_failed, 0);
+        let clean_sarif = render_audit_sarif(&clean_report);
+        assert_eq!(clean_sarif["version"], "2.1.0");
+        assert_eq!(
+            clean_sarif["runs"][0]["results"].as_array().unwrap().len(),
+            0
+        );
+
+        fs::write(
+            nested.join("Bad.lean"),
+            "theorem evil : False := by sorry\n",
+        )
+        .unwrap();
+        let bad_report = audit_lean_directory(dir.path(), &AuditPolicy::default()).unwrap();
+        assert!(!bad_report.passed);
+        assert_eq!(bad_report.files_checked, 2);
+        assert_eq!(bad_report.files_failed, 1);
+        assert_eq!(bad_report.results[0].path, "A.lean");
+        assert_eq!(bad_report.results[1].path, "sub/Bad.lean");
+
+        let bad_sarif = render_audit_sarif(&bad_report);
+        let results = bad_sarif["runs"][0]["results"].as_array().unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0]["ruleId"], "sorry_placeholder");
+        assert_eq!(results[0]["level"], "error");
+        assert_eq!(
+            results[0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+            "sub/Bad.lean"
+        );
+        assert_eq!(
+            bad_sarif["runs"][0]["tool"]["driver"]["rules"][0]["id"],
+            "sorry_placeholder"
+        );
+
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(dir.path().join("A.lean"), dir.path().join("Link.lean"))
+                .unwrap();
+            assert!(audit_lean_directory(dir.path(), &AuditPolicy::default()).is_err());
         }
     }
 }

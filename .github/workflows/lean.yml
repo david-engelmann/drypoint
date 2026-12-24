@@ -33,9 +33,7 @@ jobs:
           set -euo pipefail
           ./target/release/drypoint audit-comparator --file comparator.json --profile paranoid
           ./target/release/drypoint audit-comparator --file comparator.official.json --profile official-only
-          for f in Drypoint/*.lean; do
-            ./target/release/drypoint audit-lean --file "$f"
-          done
+          ./target/release/drypoint audit-lean --dir Drypoint
       - name: Verify Challenge and generated Solution theorems + Ed25519 attestation
         run: |
           set -euo pipefail

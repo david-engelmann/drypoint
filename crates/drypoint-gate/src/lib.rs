@@ -52,7 +52,8 @@ pub use kernel::{
     render_nanoda_config_json, run_paranoid_verification,
 };
 pub use lexer::{
-    AuditPolicy, MAX_LEAN_TOKENS, StaticAuditResult, audit_lean_source, audit_solution_source,
+    AuditPolicy, BatchLeanAuditItem, BatchLeanAuditReport, MAX_LEAN_TOKENS, StaticAuditResult,
+    audit_lean_directory, audit_lean_source, audit_solution_source, render_audit_sarif,
 };
 pub use prover::{
     LoogleIndex, MctsProver, MctsSearchConfig, OpenAiCompatProver, PantographRequest,

@@ -308,6 +308,43 @@
     border: 1px solid var(--border); border-radius: 6px; cursor: pointer;
   }
   .copy-btn:hover { border-color: var(--copper); color: var(--copper); }
+  .action-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .drop-zone {
+    border: 1.5px dashed var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    background: var(--surface);
+    color: var(--ink2);
+    font-size: 12.5px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+    transition: border-color .15s, background .15s;
+  }
+  .drop-zone.drag { border-color: var(--copper); background: var(--copper-dim); color: var(--ink); }
+  .drop-zone input[type="file"] { display: none; }
+  .field-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink2);
+    display: block;
+    margin: 10px 0 5px;
+    letter-spacing: 0.4px;
+  }
+  .key-badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink2);
+    word-break: break-all;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 9px;
+    margin-top: 6px;
+  }
 
   /* Module Grid */
   .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; align-items: center; }
@@ -379,8 +416,9 @@
   <nav class="tabs" role="tablist">
     <button class="active" data-tab="gate" role="tab">1. Static Gate Playground</button>
     <button data-tab="tv" role="tab">2. Measured-TV &amp; Solution.lean</button>
-    <button data-tab="replay" role="tab">3. 5-Kernel Replay &amp; Wire Schema</button>
+    <button data-tab="replay" role="tab">3. 5-Kernel Replay &amp; Live Signer</button>
     <button data-tab="explorer" role="tab">4. 16-Module Theorem Explorer</button>
+    <button data-tab="verify" role="tab">5. Verify Attestation</button>
   </nav>
 
   <!-- TAB 1: STATIC GATE PLAYGROUND -->
@@ -482,6 +520,12 @@
               <button class="active" data-fmt="drypoint">drypoint-lean-paranoid-v1</button>
               <button data-fmt="durer">durer-lean-paranoid-v1 (--format durer-v1)</button>
             </div>
+            <div class="action-row" style="margin-top:4px;margin-bottom:0;">
+              <button class="copy-btn" id="btn-regen-key">Regenerate Keypair</button>
+              <button class="copy-btn" id="btn-copy-att">Copy JSON</button>
+              <button class="copy-btn" id="btn-send-verifier" style="border-color:rgba(224,147,93,.45);color:var(--copper);">Send to Verifier &rarr;</button>
+            </div>
+            <div class="key-badge" id="replay-key-status">Initializing WebCrypto Ed25519 keypair...</div>
           </div>
         </div>
         <div>
@@ -512,6 +556,49 @@
         <button class="preset-btn" data-cat="Safety">Statistical &amp; Safety (6)</button>
       </div>
       <div class="mod-grid" id="mod-grid"></div>
+    </div>
+  </section>
+
+  <!-- TAB 5: OFFLINE ATTESTATION VERIFIER -->
+  <section id="tab-verify" class="panel">
+    <div class="card">
+      <h2>Offline Ed25519 &amp; BLAKE3 Attestation Verifier (<code>drypoint verify-attestation</code>)</h2>
+      <p class="sub">Drop or paste any real <code>drypoint-lean-paranoid-v1</code> or Durer <code>v1.0</code> <code>durer-lean-paranoid-v1</code> JSON attestation to verify schema, hex digests, 3-axiom allowlist, required kernels, negative canary, optional pinned public key, and exact WebCrypto Ed25519 signature — zero bytes leave your browser.</p>
+      <div class="grid-asymm">
+        <div>
+          <div class="preset-row">
+            <button class="preset-btn clean" id="sample-dp-valid">Sign &amp; Load Drypoint v1</button>
+            <button class="preset-btn clean" id="sample-durer-valid">Sign &amp; Load Durer v1</button>
+            <button class="preset-btn attack" id="sample-tamper">Tamper Signature</button>
+          </div>
+          <div class="drop-zone" id="verify-drop">
+            <span>Drop an <code>attestation.json</code> file here or choose from disk.</span>
+            <label class="copy-btn" for="verify-file-input" style="cursor:pointer;">Choose File</label>
+            <input type="file" id="verify-file-input" accept=".json,application/json" />
+          </div>
+          <textarea id="verify-input" spellcheck="false" placeholder='Paste drypoint-lean-paranoid-v1 or durer-lean-paranoid-v1 JSON here...'></textarea>
+          <label class="field-label" for="verify-pubkey">OPTIONAL PINNED ED25519 PUBLIC KEY (64-char hex)</label>
+          <input type="text" id="verify-pubkey" spellcheck="false" placeholder="Leave blank to verify against embedded pubkey, or paste expected hex..." />
+          <div style="margin-top:10px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+            <div class="fmt-toggle" id="verify-profile-toggle" style="margin-bottom:0;">
+              <button class="active" data-profile="paranoid">paranoid (5 kernels)</button>
+              <button data-profile="official-only">official-only (1 kernel)</button>
+            </div>
+            <span class="pill" id="verify-schema-pill">Schema: auto</span>
+          </div>
+        </div>
+        <div>
+          <div id="verify-verdict" class="verdict-box fail">
+            <div>
+              <div class="verdict-title" id="verify-verdict-title">WAITING — Load an attestation JSON</div>
+              <div style="font-size:12px;color:var(--ink2)" id="verify-verdict-sub">All verification runs offline via pure-JS BLAKE3 + WebCrypto Ed25519.</div>
+            </div>
+            <span class="pill" id="verify-status-pill">IDLE</span>
+          </div>
+          <div class="check-list" id="verify-checks"></div>
+          <div class="key-badge" id="verify-digest-info" style="margin-top:12px;">Canonical message details will appear after verification.</div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -912,7 +999,223 @@ document.getElementById('copy-solution').addEventListener('click', (e) => {
 });
 renderTV();
 
-// ---------- Tab 3: 5-Kernel Replay Inspector ----------
+// ---------- Pure-JS BLAKE3 (RFC / official spec, arbitrary length) ----------
+const B3_IV = new Uint32Array([
+  0x6A09E667, 0xBB67AE85, 0x3C6EF372, 0xA54FF53A,
+  0x510E527F, 0x9B05688C, 0x1F83D9AB, 0x5BE0CD19
+]);
+const B3_PERM = [2, 6, 3, 10, 7, 0, 4, 13, 1, 11, 12, 5, 9, 14, 15, 8];
+const B3_CHUNK_START = 1, B3_CHUNK_END = 2, B3_PARENT = 4, B3_ROOT = 8;
+
+function rotr32(x, n) { return ((x >>> n) | (x << (32 - n))) >>> 0; }
+function b3G(s, a, b, c, d, mx, my) {
+  s[a] = (s[a] + s[b] + mx) >>> 0;
+  s[d] = rotr32(s[d] ^ s[a], 16);
+  s[c] = (s[c] + s[d]) >>> 0;
+  s[b] = rotr32(s[b] ^ s[c], 12);
+  s[a] = (s[a] + s[b] + my) >>> 0;
+  s[d] = rotr32(s[d] ^ s[a], 8);
+  s[c] = (s[c] + s[d]) >>> 0;
+  s[b] = rotr32(s[b] ^ s[c], 7);
+}
+function b3Compress(cv, blockWords, counterLo, counterHi, blockLen, flags) {
+  const m = new Uint32Array(blockWords);
+  const s = new Uint32Array([
+    cv[0], cv[1], cv[2], cv[3], cv[4], cv[5], cv[6], cv[7],
+    B3_IV[0], B3_IV[1], B3_IV[2], B3_IV[3],
+    counterLo >>> 0, counterHi >>> 0, blockLen >>> 0, flags >>> 0
+  ]);
+  for (let round = 0; round < 7; round++) {
+    b3G(s, 0, 4, 8, 12, m[0], m[1]);
+    b3G(s, 1, 5, 9, 13, m[2], m[3]);
+    b3G(s, 2, 6, 10, 14, m[4], m[5]);
+    b3G(s, 3, 7, 11, 15, m[6], m[7]);
+    b3G(s, 0, 5, 10, 15, m[8], m[9]);
+    b3G(s, 1, 6, 11, 12, m[10], m[11]);
+    b3G(s, 2, 7, 8, 13, m[12], m[13]);
+    b3G(s, 3, 4, 9, 14, m[14], m[15]);
+    if (round < 6) {
+      const next = new Uint32Array(16);
+      for (let i = 0; i < 16; i++) next[i] = m[B3_PERM[i]];
+      m.set(next);
+    }
+  }
+  for (let i = 0; i < 8; i++) {
+    s[i] = (s[i] ^ s[i + 8]) >>> 0;
+    s[i + 8] = (s[i + 8] ^ cv[i]) >>> 0;
+  }
+  return s;
+}
+function bytesToWords16(bytes, offset, len) {
+  const words = new Uint32Array(16);
+  for (let i = 0; i < len; i++) {
+    words[i >>> 2] |= bytes[offset + i] << ((i & 3) * 8);
+  }
+  return words;
+}
+function wordsToHex8(words) {
+  let out = '';
+  for (let i = 0; i < 8; i++) {
+    const w = words[i];
+    for (let b = 0; b < 4; b++) {
+      out += ((w >>> (b * 8)) & 0xff).toString(16).padStart(2, '0');
+    }
+  }
+  return out;
+}
+function blake3Hash(inputBytes) {
+  const bytes = inputBytes instanceof Uint8Array ? inputBytes : new TextEncoder().encode(inputBytes);
+  const cvStack = [];
+  const pushCv = (cv, totalChunks) => {
+    let cur = cv;
+    let tc = totalChunks;
+    while ((tc & 1) === 0) {
+      const left = cvStack.pop();
+      const parentWords = new Uint32Array(16);
+      parentWords.set(left, 0);
+      parentWords.set(cur, 8);
+      cur = b3Compress(B3_IV, parentWords, 0, 0, 64, B3_PARENT).subarray(0, 8);
+      tc >>>= 1;
+    }
+    cvStack.push(cur);
+  };
+  let offset = 0;
+  let chunkIdx = 0;
+  const totalLen = bytes.length;
+  const fullChunks = totalLen === 0 ? 0 : Math.floor((totalLen - 1) / 1024);
+  for (let c = 0; c < fullChunks; c++) {
+    let cv = new Uint32Array(B3_IV);
+    for (let b = 0; b < 16; b++) {
+      const words = bytesToWords16(bytes, offset, 64);
+      let flags = 0;
+      if (b === 0) flags |= B3_CHUNK_START;
+      if (b === 15) flags |= B3_CHUNK_END;
+      cv = b3Compress(cv, words, chunkIdx, 0, 64, flags).subarray(0, 8);
+      offset += 64;
+    }
+    chunkIdx++;
+    pushCv(cv, chunkIdx);
+  }
+  // Final chunk (always at least 1 compression call, even for empty input)
+  const remChunk = totalLen - offset;
+  let cv = new Uint32Array(B3_IV);
+  const numFullBlocks = remChunk === 0 ? 0 : Math.floor((remChunk - 1) / 64);
+  for (let b = 0; b < numFullBlocks; b++) {
+    const words = bytesToWords16(bytes, offset, 64);
+    cv = b3Compress(cv, words, chunkIdx, 0, 64, b === 0 ? B3_CHUNK_START : 0).subarray(0, 8);
+    offset += 64;
+  }
+  const lastLen = totalLen - offset;
+  const lastWords = bytesToWords16(bytes, offset, lastLen);
+  let lastFlags = B3_CHUNK_END | (numFullBlocks === 0 ? B3_CHUNK_START : 0);
+  if (cvStack.length === 0) {
+    return wordsToHex8(b3Compress(cv, lastWords, chunkIdx, 0, lastLen, lastFlags | B3_ROOT));
+  }
+  let cur = b3Compress(cv, lastWords, chunkIdx, 0, lastLen, lastFlags).subarray(0, 8);
+  while (cvStack.length > 1) {
+    const left = cvStack.pop();
+    const pw = new Uint32Array(16);
+    pw.set(left, 0);
+    pw.set(cur, 8);
+    cur = b3Compress(B3_IV, pw, 0, 0, 64, B3_PARENT).subarray(0, 8);
+  }
+  const rootLeft = cvStack.pop();
+  const rootWords = new Uint32Array(16);
+  rootWords.set(rootLeft, 0);
+  rootWords.set(cur, 8);
+  return wordsToHex8(b3Compress(B3_IV, rootWords, 0, 0, 64, B3_PARENT | B3_ROOT));
+}
+
+function bytesToHex(u8) {
+  return Array.from(u8, b => b.toString(16).padStart(2, '0')).join('');
+}
+function hexToBytes(hex) {
+  if (typeof hex !== 'string' || hex.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(hex)) return null;
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+function isStrictHex32(s) {
+  return typeof s === 'string' && /^[0-9a-fA-F]{64}$/.test(s);
+}
+function isStrictHex64(s) {
+  return typeof s === 'string' && /^[0-9a-fA-F]{128}$/.test(s);
+}
+
+// ---------- Canonical Attestation Message Builders (exact Rust parity) ----------
+const PERMITTED_AXIOMS = new Set(['Classical.choice', 'Quot.sound', 'propext']);
+const PARANOID_DRYPOINT_KERNELS = ['lean4_official', 'nanoda', 'lean4lean', 'con-leche', 'con-ron'];
+const DRYPOINT_TO_DURER_KERNEL = { 'con-leche': 'con_leche', 'con-ron': 'con_ron' };
+const DURER_TO_DRYPOINT_KERNEL = { 'con_leche': 'con-leche', 'con_ron': 'con-ron' };
+
+function canonicalDrypointMessageBytes(payload) {
+  // Exact field order matching Rust LeanParanoidPayload struct
+  const ordered = {
+    schema: payload.schema,
+    witness_id: payload.witness_id,
+    role: payload.role,
+    lean_version: payload.lean_version,
+    artifact_digest_hex: payload.artifact_digest_hex,
+    comparator_blake3: payload.comparator_blake3,
+    solution_blake3: payload.solution_blake3,
+    challenge_blake3: payload.challenge_blake3,
+    canary_verified: payload.canary_verified,
+    axioms_observed: payload.axioms_observed,
+    kernels_passed: payload.kernels_passed
+  };
+  return new TextEncoder().encode('DRYPOINT-WITNESS-V1\0' + JSON.stringify(ordered));
+}
+
+function canonicalDurerMessageInfo(att) {
+  // Exact alphabetical key order matching serde_json::json! in canonical_durer_attestation_message
+  const sorted = {
+    artifact_digest_hex: att.artifact_digest_hex,
+    axioms_used: att.axioms_used,
+    kernels_passed: att.kernels_passed,
+    lean_toolchain: att.lean_toolchain,
+    negative_canary_rejected: att.negative_canary_rejected,
+    overall_pass: att.overall_pass,
+    schema: att.schema,
+    solution_blake3_hex: att.solution_blake3_hex,
+    verifier_id: att.verifier_id,
+    verifier_pubkey_hex: att.verifier_pubkey_hex
+  };
+  const jsonText = JSON.stringify(sorted);
+  const digest = blake3Hash(jsonText);
+  return {
+    digest,
+    bytes: new TextEncoder().encode('durer-lean-paranoid-v1:' + digest)
+  };
+}
+
+let studioKeypair = null;
+let studioPubkeyHex = null;
+let webcryptoEd25519Ok = true;
+let lastSignedJson = '';
+
+async function ensureKeypair(forceNew = false) {
+  if (!forceNew && studioKeypair) return true;
+  if (!globalThis.crypto?.subtle) {
+    webcryptoEd25519Ok = false;
+    return false;
+  }
+  try {
+    studioKeypair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
+    const raw = await crypto.subtle.exportKey('raw', studioKeypair.publicKey);
+    studioPubkeyHex = bytesToHex(new Uint8Array(raw));
+    webcryptoEd25519Ok = true;
+    const statusEl = document.getElementById('replay-key-status');
+    if (statusEl) statusEl.textContent = `Ephemeral WebCrypto Ed25519 pubkey: ${studioPubkeyHex}`;
+    return true;
+  } catch (err) {
+    webcryptoEd25519Ok = false;
+    const statusEl = document.getElementById('replay-key-status');
+    if (statusEl) statusEl.textContent = `WebCrypto Ed25519 unavailable in this browser (${err.message}). Signing disabled.`;
+    return false;
+  }
+}
+
+// ---------- Tab 3: 5-Kernel Replay & Live WebCrypto Signer ----------
 const KERNELS = [
   { id: 'lean4_official', durerId: 'lean4_official', lang: 'C++ reference kernel' },
   { id: 'nanoda', durerId: 'nanoda', lang: 'Rust kernel via lean4export' },
@@ -930,23 +1233,90 @@ KERNELS.forEach(k => {
   kContainer.appendChild(row);
 });
 
-function renderReplay() {
-  const passed = KERNELS.filter(k => document.querySelector(`input[data-kernel="${k.id}"]`).checked);
-  const canaryOk = document.getElementById('tg-canary').checked;
-  const hasSorry = document.getElementById('tg-sorry').checked;
+async function buildSignedAttestation(fmt, passedKernels, canaryOk, hasSorry) {
+  const hasKey = await ensureKeypair(false);
   const axioms = hasSorry
     ? ['Classical.choice', 'Quot.sound', 'propext', 'sorryAx']
     : ['Classical.choice', 'Quot.sound', 'propext'];
-  const allPass = passed.length === 5 && canaryOk && !hasSorry;
+  const allPass = passedKernels.length === 5 && canaryOk && !hasSorry;
+  const art = blake3Hash('drypoint-studio-sample-artifact');
+  const sol = blake3Hash('import Drypoint.Challenge\ntheorem ok : True := True.intro\n');
+  const comp = blake3Hash('drypoint-studio-comparator-paranoid-v1');
+  const chal = blake3Hash('drypoint-studio-challenge-v0.3.1');
+  const pk = studioPubkeyHex || '0'.repeat(64);
+
+  if (fmt === 'drypoint') {
+    const payload = {
+      schema: 'drypoint-lean-paranoid-v1',
+      witness_id: 'drypoint-studio-witness',
+      role: 'LeanParanoid',
+      lean_version: 'leanprover/lean4:v4.36.0',
+      artifact_digest_hex: art,
+      comparator_blake3: comp,
+      solution_blake3: sol,
+      challenge_blake3: chal,
+      canary_verified: canaryOk,
+      axioms_observed: axioms,
+      kernels_passed: passedKernels.map(k => k.id)
+    };
+    let sigHex = '<REFUSED: fail-closed>';
+    if (allPass && hasKey) {
+      const msg = canonicalDrypointMessageBytes(payload);
+      const sig = await crypto.subtle.sign({ name: 'Ed25519' }, studioKeypair.privateKey, msg);
+      sigHex = bytesToHex(new Uint8Array(sig));
+    } else if (allPass && !hasKey) {
+      sigHex = '<UNAVAILABLE: browser lacks WebCrypto Ed25519>';
+    }
+    return {
+      sep: 'Domain sep: b"DRYPOINT-WITNESS-V1\\0" || compact_struct_order_json',
+      obj: { payload, pubkey_hex: pk, signature_hex: sigHex },
+      allPass, axioms, pk
+    };
+  } else {
+    const att = {
+      schema: 'durer-lean-paranoid-v1',
+      verifier_id: 'drypoint-studio-witness',
+      verifier_pubkey_hex: pk,
+      lean_toolchain: 'leanprover/lean4:v4.36.0',
+      artifact_digest_hex: art,
+      solution_blake3_hex: sol,
+      kernels_passed: passedKernels.map(k => k.durerId),
+      axioms_used: axioms,
+      negative_canary_rejected: canaryOk,
+      overall_pass: allPass,
+      signature_hex: '<REFUSED: fail-closed>'
+    };
+    const info = canonicalDurerMessageInfo(att);
+    if (allPass && hasKey) {
+      const sig = await crypto.subtle.sign({ name: 'Ed25519' }, studioKeypair.privateKey, info.bytes);
+      att.signature_hex = bytesToHex(new Uint8Array(sig));
+    } else if (allPass && !hasKey) {
+      att.signature_hex = '<UNAVAILABLE: browser lacks WebCrypto Ed25519>';
+    }
+    return {
+      sep: `Domain sep: b"durer-lean-paranoid-v1:" || blake3_hex(sorted_json) [${info.digest.slice(0, 16)}...]`,
+      obj: att,
+      allPass, axioms, pk
+    };
+  }
+}
+
+async function renderReplay() {
+  const passed = KERNELS.filter(k => document.querySelector(`input[data-kernel="${k.id}"]`).checked);
+  const canaryOk = document.getElementById('tg-canary').checked;
+  const hasSorry = document.getElementById('tg-sorry').checked;
+  const res = await buildSignedAttestation(activeFmt, passed, canaryOk, hasSorry);
 
   const vb = document.getElementById('replay-verdict');
-  vb.className = 'verdict-box ' + (allPass ? 'pass' : 'fail');
+  vb.className = 'verdict-box ' + (res.allPass ? 'pass' : 'fail');
   const cnt = document.getElementById('replay-count');
-  cnt.className = 'pill ' + (allPass ? 'green' : 'red');
+  cnt.className = 'pill ' + (res.allPass ? 'green' : 'red');
   cnt.textContent = `${passed.length} / 5`;
 
-  if (allPass) {
-    document.getElementById('replay-verdict-title').textContent = 'ATTESTATION SIGNED — 5/5 unanimous pass';
+  if (res.allPass) {
+    document.getElementById('replay-verdict-title').textContent = webcryptoEd25519Ok
+      ? 'ATTESTATION SIGNED — Real Ed25519 (5/5 pass)'
+      : '5/5 PASS — Browser lacks WebCrypto Ed25519';
     document.getElementById('replay-verdict-sub').textContent = 'Standard 3 axioms only; anti-vacuity canary verified.';
   } else {
     const reasons = [];
@@ -957,57 +1327,238 @@ function renderReplay() {
     document.getElementById('replay-verdict-sub').textContent = reasons.join(' · ');
   }
 
-  const art = '77bc326f96f08c9746e898af6359487aa27a87dc4859b8af1ee5c26c953cd207';
-  const sol = 'da64a4d546e60a935991eeca932ee99a4c65f8be5f0f8e9652af7aad026b97b0';
-  const pk  = 'd1ab34bbac0bf8248d0ff8193abbaa75173c8a9a6a9fa4ea431b417a292e5ce7';
-  if (activeFmt === 'drypoint') {
-    document.getElementById('replay-sep').textContent = 'Domain sep: b"DRYPOINT-WITNESS-V1\\0" || canonical_payload_json';
-    const obj = {
-      payload: {
-        schema: 'drypoint-lean-paranoid-v1',
-        witness_id: 'drypoint-witness-1',
-        role: 'LeanParanoid',
-        lean_version: 'leanprover/lean4:v4.36.0',
-        artifact_digest_hex: art,
-        comparator_blake3: '42a9c8be5aa0a4e253b06638f6dd75543e9fbf1d6166c23a41cbe8a2304a7b1b',
-        solution_blake3: sol,
-        challenge_blake3: 'bcb4e021fb1a1896a8055e2116c202b1fa940e062ed7029be9c918ca8d8acd18',
-        canary_verified: canaryOk,
-        axioms_observed: axioms,
-        kernels_passed: passed.map(k => k.id)
-      },
-      pubkey_hex: pk,
-      signature_hex: allPass ? 'f43cd1d60b66b597ebbdf00166ad8424...<64 bytes Ed25519>' : '<REFUSED: fail-closed>'
-    };
-    document.getElementById('replay-json-out').textContent = JSON.stringify(obj, null, 2);
-  } else {
-    document.getElementById('replay-sep').textContent = 'Domain sep: b"durer-lean-paranoid-v1:" || blake3_hex(sorted_compact_json)';
-    const obj = {
-      schema: 'durer-lean-paranoid-v1',
-      verifier_id: 'drypoint-witness-1',
-      verifier_pubkey_hex: pk,
-      lean_toolchain: 'leanprover/lean4:v4.36.0',
-      artifact_digest_hex: art,
-      solution_blake3_hex: sol,
-      kernels_passed: passed.map(k => k.durerId),
-      axioms_used: axioms,
-      negative_canary_rejected: canaryOk,
-      overall_pass: allPass,
-      signature_hex: allPass ? 'bd39ea94b6f5bcbd4893bacb7293c920...<64 bytes Ed25519>' : '<REFUSED: fail-closed>'
-    };
-    document.getElementById('replay-json-out').textContent = JSON.stringify(obj, null, 2);
-  }
+  document.getElementById('replay-sep').textContent = res.sep;
+  lastSignedJson = JSON.stringify(res.obj, null, 2);
+  document.getElementById('replay-json-out').textContent = lastSignedJson;
 }
+
 document.querySelectorAll('#kernel-toggles input, #tg-canary, #tg-sorry').forEach(el => el.addEventListener('change', renderReplay));
-document.querySelectorAll('.fmt-toggle button').forEach(btn => {
+document.querySelectorAll('#tab-replay .fmt-toggle button').forEach(btn => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('.fmt-toggle button').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('#tab-replay .fmt-toggle button').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     activeFmt = btn.dataset.fmt;
     renderReplay();
   });
 });
+document.getElementById('btn-regen-key').addEventListener('click', async () => {
+  await ensureKeypair(true);
+  await renderReplay();
+});
+document.getElementById('btn-copy-att').addEventListener('click', (e) => {
+  navigator.clipboard?.writeText(lastSignedJson);
+  e.target.textContent = 'Copied!';
+  setTimeout(() => e.target.textContent = 'Copy JSON', 1200);
+});
+document.getElementById('btn-send-verifier').addEventListener('click', async () => {
+  if (!lastSignedJson) await renderReplay();
+  document.getElementById('verify-input').value = lastSignedJson;
+  document.getElementById('verify-pubkey').value = studioPubkeyHex || '';
+  document.querySelector('nav.tabs button[data-tab="verify"]').click();
+  await runVerifyAttestation();
+});
 renderReplay();
+
+// ---------- Tab 5: Offline Ed25519 + BLAKE3 Attestation Verifier ----------
+let verifyProfile = 'paranoid';
+
+function setVerifyResult(ok, title, sub, pillText, schemaLabel, checks, digestInfo) {
+  const vb = document.getElementById('verify-verdict');
+  vb.className = 'verdict-box ' + (ok ? 'pass' : 'fail');
+  document.getElementById('verify-verdict-title').textContent = title;
+  document.getElementById('verify-verdict-sub').textContent = sub;
+  const sp = document.getElementById('verify-status-pill');
+  sp.className = 'pill ' + (ok ? 'green' : 'red');
+  sp.textContent = pillText;
+  document.getElementById('verify-schema-pill').textContent = `Schema: ${schemaLabel}`;
+  document.getElementById('verify-checks').innerHTML = checks.map(([lbl, pass, val]) =>
+    `<div class="check-item ${pass ? 'ok' : 'bad'}"><span>${pass ? '✓' : '✗'} ${lbl}</span><strong>${val}</strong></div>`
+  ).join('');
+  document.getElementById('verify-digest-info').textContent = digestInfo;
+}
+
+function exactKeys(obj, expected) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
+  const got = Object.keys(obj).sort();
+  const exp = [...expected].sort();
+  return got.length === exp.length && got.every((k, i) => k === exp[i]);
+}
+
+async function runVerifyAttestation() {
+  const raw = document.getElementById('verify-input').value.trim();
+  const pinned = document.getElementById('verify-pubkey').value.trim();
+  if (!raw) {
+    setVerifyResult(false, 'WAITING — Load an attestation JSON',
+      'Paste JSON, drop a file, or click a live signing sample button.', 'IDLE', 'auto', [],
+      'Canonical message details will appear after verification.');
+    return;
+  }
+
+  let obj;
+  try { obj = JSON.parse(raw); }
+  catch (err) {
+    setVerifyResult(false, 'REJECTED — Invalid JSON', err.message, 'FAIL', 'invalid', [['Valid JSON', false, 'parse error']], 'N/A');
+    return;
+  }
+
+  const reqKernels = verifyProfile === 'paranoid' ? PARANOID_DRYPOINT_KERNELS : ['lean4_official'];
+  const isDurer = obj && typeof obj === 'object' && obj.schema === 'durer-lean-paranoid-v1';
+  const isDrypoint = obj && typeof obj === 'object' && obj.payload && obj.payload.schema === 'drypoint-lean-paranoid-v1';
+
+  if (!isDurer && !isDrypoint) {
+    setVerifyResult(false, 'REJECTED — Unknown attestation schema',
+      'Expected drypoint-lean-paranoid-v1 or durer-lean-paranoid-v1.', 'FAIL', 'unknown',
+      [['Known schema', false, 'unrecognized']], 'N/A');
+    return;
+  }
+
+  const checks = [];
+  let pkHex, sigHex, msgBytes, digestInfo, schemaLabel;
+
+  if (isDrypoint) {
+    schemaLabel = 'drypoint-lean-paranoid-v1';
+    const p = obj.payload;
+    const outerOk = exactKeys(obj, ['payload', 'pubkey_hex', 'signature_hex']);
+    const innerOk = exactKeys(p, [
+      'schema', 'witness_id', 'role', 'lean_version', 'artifact_digest_hex',
+      'comparator_blake3', 'solution_blake3', 'challenge_blake3',
+      'canary_verified', 'axioms_observed', 'kernels_passed'
+    ]);
+    checks.push(['Strict schema keys', outerOk && innerOk, outerOk && innerOk ? 'exact' : 'mismatch']);
+    const digestsOk = isStrictHex32(p.artifact_digest_hex) && isStrictHex32(p.comparator_blake3)
+      && isStrictHex32(p.solution_blake3) && (p.challenge_blake3 === null || isStrictHex32(p.challenge_blake3));
+    checks.push(['BLAKE3 digests (64 hex)', digestsOk, digestsOk ? 'valid' : 'invalid']);
+    const canaryOk = p.canary_verified === true;
+    checks.push(['Anti-vacuity canary', canaryOk, canaryOk ? 'verified' : 'failed']);
+    const axArr = Array.isArray(p.axioms_observed) ? p.axioms_observed : [];
+    const axOk = axArr.every(a => typeof a === 'string' && PERMITTED_AXIOMS.has(a));
+    checks.push(['3-axiom allowlist', axOk, axOk ? `${axArr.length} ok` : 'forbidden']);
+    const kSet = new Set(Array.isArray(p.kernels_passed) ? p.kernels_passed : []);
+    const kOk = reqKernels.every(k => kSet.has(k));
+    checks.push([`Kernels (${verifyProfile})`, kOk, `${kSet.size}/${reqKernels.length}`]);
+    pkHex = obj.pubkey_hex;
+    sigHex = obj.signature_hex;
+    msgBytes = canonicalDrypointMessageBytes(p);
+    digestInfo = `Signed message: DRYPOINT-WITNESS-V1\\0 || payload (${msgBytes.length} bytes) · BLAKE3=${blake3Hash(msgBytes)}`;
+  } else {
+    schemaLabel = 'durer-lean-paranoid-v1';
+    const keysOk = exactKeys(obj, [
+      'schema', 'verifier_id', 'verifier_pubkey_hex', 'lean_toolchain',
+      'artifact_digest_hex', 'solution_blake3_hex', 'kernels_passed',
+      'axioms_used', 'negative_canary_rejected', 'overall_pass', 'signature_hex'
+    ]);
+    checks.push(['Strict schema keys', keysOk, keysOk ? 'exact' : 'mismatch']);
+    const passFlag = obj.overall_pass === true;
+    checks.push(['overall_pass == true', passFlag, String(obj.overall_pass)]);
+    const digestsOk = isStrictHex32(obj.artifact_digest_hex) && isStrictHex32(obj.solution_blake3_hex);
+    checks.push(['BLAKE3 digests (64 hex)', digestsOk, digestsOk ? 'valid' : 'invalid']);
+    const canaryOk = obj.negative_canary_rejected === true;
+    checks.push(['Negative canary rejected', canaryOk, canaryOk ? 'true' : 'false']);
+    const axArr = Array.isArray(obj.axioms_used) ? obj.axioms_used : [];
+    const axOk = axArr.every(a => typeof a === 'string' && PERMITTED_AXIOMS.has(a));
+    checks.push(['3-axiom allowlist', axOk, axOk ? `${axArr.length} ok` : 'forbidden']);
+    const normK = new Set((Array.isArray(obj.kernels_passed) ? obj.kernels_passed : []).map(k => DURER_TO_DRYPOINT_KERNEL[k] || k));
+    const kOk = reqKernels.every(k => normK.has(k));
+    checks.push([`Kernels (${verifyProfile})`, kOk, `${normK.size}/${reqKernels.length}`]);
+    pkHex = obj.verifier_pubkey_hex;
+    sigHex = obj.signature_hex;
+    const info = canonicalDurerMessageInfo(obj);
+    msgBytes = info.bytes;
+    digestInfo = `Signed message: durer-lean-paranoid-v1:${info.digest}`;
+  }
+
+  const pkFormatOk = isStrictHex32(pkHex);
+  const pinOk = !pinned || (isStrictHex32(pinned) && pkFormatOk && pinned.toLowerCase() === pkHex.toLowerCase());
+  checks.push(['Pinned pubkey match', pinOk, pinned ? (pinOk ? 'matched' : 'MISMATCH') : 'unpinned']);
+
+  let sigOk = false;
+  let sigLabel = 'invalid';
+  if (pkFormatOk && isStrictHex64(sigHex)) {
+    if (!globalThis.crypto?.subtle) {
+      sigLabel = 'no WebCrypto';
+    } else {
+      try {
+        const key = await crypto.subtle.importKey('raw', hexToBytes(pkHex), { name: 'Ed25519' }, false, ['verify']);
+        sigOk = await crypto.subtle.verify({ name: 'Ed25519' }, key, hexToBytes(sigHex), msgBytes);
+        sigLabel = sigOk ? 'valid Ed25519' : 'BAD SIG';
+      } catch (err) {
+        sigLabel = 'verify error';
+      }
+    }
+  } else {
+    sigLabel = 'malformed hex';
+  }
+  checks.push(['Ed25519 signature', sigOk, sigLabel]);
+
+  const allOk = checks.every(c => c[1]);
+  setVerifyResult(
+    allOk,
+    allOk ? `VERIFIED — ${schemaLabel} authentic` : 'REJECTED — Verification failed',
+    allOk ? `All ${checks.length}/${checks.length} fail-closed cryptographic & soundness checks passed.` : `${checks.filter(c => !c[1]).length} check(s) failed.`,
+    allOk ? 'PASS' : 'FAIL',
+    schemaLabel,
+    checks,
+    digestInfo
+  );
+}
+
+document.getElementById('verify-input').addEventListener('input', runVerifyAttestation);
+document.getElementById('verify-pubkey').addEventListener('input', runVerifyAttestation);
+document.querySelectorAll('#verify-profile-toggle button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#verify-profile-toggle button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    verifyProfile = btn.dataset.profile;
+    runVerifyAttestation();
+  });
+});
+document.getElementById('sample-dp-valid').addEventListener('click', async () => {
+  const res = await buildSignedAttestation('drypoint', KERNELS, true, false);
+  document.getElementById('verify-input').value = JSON.stringify(res.obj, null, 2);
+  document.getElementById('verify-pubkey').value = res.pk;
+  await runVerifyAttestation();
+});
+document.getElementById('sample-durer-valid').addEventListener('click', async () => {
+  const res = await buildSignedAttestation('durer', KERNELS, true, false);
+  document.getElementById('verify-input').value = JSON.stringify(res.obj, null, 2);
+  document.getElementById('verify-pubkey').value = res.pk;
+  await runVerifyAttestation();
+});
+document.getElementById('sample-tamper').addEventListener('click', async () => {
+  let raw = document.getElementById('verify-input').value.trim();
+  if (!raw) {
+    const res = await buildSignedAttestation('durer', KERNELS, true, false);
+    raw = JSON.stringify(res.obj, null, 2);
+    document.getElementById('verify-pubkey').value = res.pk;
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (typeof parsed.signature_hex === 'string' && parsed.signature_hex.length === 128) {
+      const flipped = (parsed.signature_hex[0] === 'a' ? 'b' : 'a') + parsed.signature_hex.slice(1);
+      parsed.signature_hex = flipped;
+      document.getElementById('verify-input').value = JSON.stringify(parsed, null, 2);
+    }
+  } catch (_) {}
+  await runVerifyAttestation();
+});
+
+const dropZone = document.getElementById('verify-drop');
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag'));
+dropZone.addEventListener('drop', async e => {
+  e.preventDefault();
+  dropZone.classList.remove('drag');
+  const file = e.dataTransfer?.files?.[0];
+  if (!file) return;
+  document.getElementById('verify-input').value = await file.text();
+  await runVerifyAttestation();
+});
+document.getElementById('verify-file-input').addEventListener('change', async e => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  document.getElementById('verify-input').value = await file.text();
+  await runVerifyAttestation();
+});
 
 // ---------- Tab 4: 16-Module Theorem Explorer ----------
 const MODULES = [

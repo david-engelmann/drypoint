@@ -34,7 +34,7 @@
 
 Named after Albrecht D&uuml;rer's signature intaglio technique—a steel needle incising the copper plate directly—`drypoint` removes compiler trust and `sorry` loopholes from ML weight-update certification.
 
-> **Try it in your browser — no install required:** [**Drypoint Studio**](https://david-engelmann.github.io/drypoint/) lets you attack the live static Lean 4 lexer, drag measured-TV sliders to generate exact-rational `Solution.lean` certificates, toggle individual kernels in the 5-kernel paranoid replay inspector, and search all 84 theorems across all 16 modules.
+> **Try it in your browser — no install required:** [**Drypoint Studio**](https://david-engelmann.github.io/drypoint/) lets you attack the live static Lean 4 lexer, drag measured-TV sliders to generate exact-rational `Solution.lean` certificates, sign real WebCrypto Ed25519 + pure-JS BLAKE3 witness attestations across all 5 kernels, verify any `drypoint-lean-paranoid-v1` or `durer-lean-paranoid-v1` JSON offline, and search all 84 theorems across all 16 modules.
 
 ---
 
@@ -115,8 +115,9 @@ lake build Drypoint
 Run the CLI directly against the checked-in fixtures in [`examples/`](examples/):
 
 ```bash
-# 1. Static gate & comparator policy audit
-drypoint audit-lean --file Drypoint/Challenge.lean
+# 1. Static gate & comparator policy audit (batch directory + optional SARIF 2.1.0)
+drypoint audit-lean --dir Drypoint
+drypoint audit-lean --dir Drypoint --sarif > drypoint.sarif
 drypoint audit-comparator --file comparator.json --profile paranoid
 
 # 2. Verify measured-TV multi-round numerics & generate a Lean certificate
@@ -162,13 +163,13 @@ drypoint verify-attestation \
 
 | Subcommand | Purpose |
 | :--- | :--- |
-| `audit-lean` | Hardened static AST & token gate on a Lean 4 file |
+| `audit-lean` | Hardened static AST & token gate on a Lean 4 file or `--dir` tree (with optional `--sarif` 2.1.0 output) |
 | `audit-comparator` | Validate `comparator.json` axioms, compiler bans, and kernel list |
 | `verify-envelope` | Check Binary32 `CommitEnvelope`, negative canary, and optional e-values |
 | `verify-measured-tv` | Check multi-round measured-TV caps, triangle inequality, null-space residual, digests, and canary |
 | `digest` | Compute symlink-rejecting canonical BLAKE3 digest for a file or payload directory |
 | `generate-solution` | Emit static-gate-compliant `Solution.lean` (`v0.2` or `--measured-tv`) |
-| `check` | Run static gate, comparator audit, anti-vacuity canary, multi-kernel replay, and optional signing |
+| `check` | Run static gate, comparator audit, anti-vacuity canary, concurrent 5-kernel replay, and optional signing |
 | `verify-attestation` | Auto-detect and strictly verify `drypoint-lean-paranoid-v1` or `durer-lean-paranoid-v1` with optional digest pinning |
 | `keygen` | Generate an OS-entropy Ed25519 witness key (mode `0600` on Unix) |
 | `sandbox-check` | Verify Linux Landlock `ABI >= 4` and pre-flight `EACCES` canary |

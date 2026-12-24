@@ -5,11 +5,11 @@ use std::path::{Path, PathBuf};
 
 use drypoint_gate::{
     AuditPolicy, KernelBinaryPaths, LoogleIndex, MAX_LEAN_TOKENS, MatrixF32,
-    MeasuredTVEnvelopeCert, ParanoidRunConfig, VerificationProfile, audit_solution_source,
-    blake3_hex, compute_artifact_digest, compute_canonical_dir_digest,
-    generate_ed25519_signing_key, run_paranoid_verification, sign_durer_lean_attestation,
-    sign_paranoid_attestation, verify_durer_lean_attestation, verify_measured_tv_envelope,
-    verify_paranoid_attestation,
+    MeasuredTVEnvelopeCert, ParanoidRunConfig, VerificationProfile, audit_lean_directory,
+    audit_solution_source, blake3_hex, compute_artifact_digest, compute_canonical_dir_digest,
+    generate_ed25519_signing_key, render_audit_sarif, run_paranoid_verification,
+    sign_durer_lean_attestation, sign_paranoid_attestation, verify_durer_lean_attestation,
+    verify_measured_tv_envelope, verify_paranoid_attestation,
 };
 use tempfile::tempdir;
 
@@ -395,4 +395,28 @@ fn loogle_index_covers_all_sixteen_drypoint_modules() {
             "LoogleIndex missing entry for module {module}"
         );
     }
+}
+
+#[test]
+fn real_drypoint_lean_directory_passes_batch_audit_and_sarif() {
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap();
+    let drypoint_dir = repo_root.join("Drypoint");
+    let report = audit_lean_directory(&drypoint_dir, &AuditPolicy::default()).unwrap();
+    assert!(
+        report.passed,
+        "Drypoint/ failed static gate: {:?}",
+        report.results
+    );
+    assert!(
+        report.files_checked >= 16,
+        "expected >= 16 modules, got {}",
+        report.files_checked
+    );
+    let sarif = render_audit_sarif(&report);
+    assert_eq!(sarif["version"], "2.1.0");
+    assert_eq!(sarif["runs"][0]["results"].as_array().unwrap().len(), 0);
 }

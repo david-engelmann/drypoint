@@ -697,6 +697,119 @@ fn run_external_olean_kernel(
     })
 }
 
+fn run_single_kernel(
+    cfg: &ParanoidRunConfig,
+    kernel: KernelKind,
+    solution_src: &str,
+    olean_dir: Option<&(tempfile::TempDir, LakeEnvSnapshot)>,
+    expected_theorems: &[String],
+) -> Result<KernelVerdict, DrypointError> {
+    match kernel {
+        KernelKind::Lean4Official => run_lean4_official(cfg, solution_src, expected_theorems),
+        KernelKind::Lean4Lean => {
+            let (dir, lake_env) = olean_dir.expect("compiled olean");
+            run_external_olean_kernel(
+                cfg,
+                kernel,
+                cfg.binaries.lean4lean.as_deref(),
+                dir.path(),
+                lake_env,
+                expected_theorems,
+            )
+        }
+        KernelKind::ConLeche => {
+            let (dir, lake_env) = olean_dir.expect("compiled olean");
+            run_external_olean_kernel(
+                cfg,
+                kernel,
+                cfg.binaries.con_leche.as_deref(),
+                dir.path(),
+                lake_env,
+                expected_theorems,
+            )
+        }
+        KernelKind::ConRon => {
+            let (dir, lake_env) = olean_dir.expect("compiled olean");
+            run_external_olean_kernel(
+                cfg,
+                kernel,
+                cfg.binaries.con_ron.as_deref(),
+                dir.path(),
+                lake_env,
+                expected_theorems,
+            )
+        }
+        KernelKind::Nanoda => {
+            let (dir, lake_env) = olean_dir.expect("compiled olean");
+            run_external_olean_kernel(
+                cfg,
+                kernel,
+                cfg.binaries.nanoda.as_deref(),
+                dir.path(),
+                lake_env,
+                expected_theorems,
+            )
+        }
+    }
+}
+
+fn run_kernels_in_order(
+    cfg: &ParanoidRunConfig,
+    solution_src: &str,
+    olean_dir: Option<&(tempfile::TempDir, LakeEnvSnapshot)>,
+    required: &[KernelKind],
+    expected_theorems: &[String],
+) -> Result<Vec<KernelVerdict>, DrypointError> {
+    if required.len() <= 1 {
+        let mut out = Vec::with_capacity(required.len());
+        for &kernel in required {
+            out.push(run_single_kernel(
+                cfg,
+                kernel,
+                solution_src,
+                olean_dir,
+                expected_theorems,
+            )?);
+        }
+        return Ok(out);
+    }
+
+    let outcomes: Vec<(
+        KernelKind,
+        std::thread::Result<Result<KernelVerdict, DrypointError>>,
+    )> = std::thread::scope(|scope| {
+        let handles: Vec<_> = required
+            .iter()
+            .map(|&kernel| {
+                (
+                    kernel,
+                    scope.spawn(move || {
+                        run_single_kernel(cfg, kernel, solution_src, olean_dir, expected_theorems)
+                    }),
+                )
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|(kernel, handle)| (kernel, handle.join()))
+            .collect()
+    });
+
+    let mut verdicts = Vec::with_capacity(outcomes.len());
+    for (kernel, joined) in outcomes {
+        match joined {
+            Ok(res) => verdicts.push(res?),
+            Err(_) => {
+                return Err(DrypointError::KernelVerificationFailed {
+                    kernel: kernel.as_str().to_string(),
+                    detail: "kernel verifier worker thread panicked".to_string(),
+                });
+            }
+        }
+    }
+    Ok(verdicts)
+}
+
 /// Execute static gating, comparator auditing, anti-vacuity canary checks, and confined multi-kernel replay.
 pub fn run_paranoid_verification(cfg: &ParanoidRunConfig) -> Result<ParanoidReport, DrypointError> {
     if !cfg.project_dir.is_dir() {
@@ -765,7 +878,6 @@ pub fn run_paranoid_verification(cfg: &ParanoidRunConfig) -> Result<ParanoidRepo
     let required = cfg.profile.required_kernels();
     let needs_external_olean = required.iter().any(|k| *k != KernelKind::Lean4Official);
 
-    let mut verdicts = Vec::new();
     let mut axioms_set = BTreeSet::new();
 
     // Always compile .olean only when external kernels need it.
@@ -802,62 +914,19 @@ pub fn run_paranoid_verification(cfg: &ParanoidRunConfig) -> Result<ParanoidRepo
         None
     };
 
-    for kernel in required {
-        let verdict = match kernel {
-            KernelKind::Lean4Official => {
-                run_lean4_official(cfg, &solution_src, &expected_theorems)?
-            }
-            KernelKind::Lean4Lean => {
-                let (dir, lake_env) = olean_dir.as_ref().expect("compiled olean");
-                run_external_olean_kernel(
-                    cfg,
-                    kernel,
-                    cfg.binaries.lean4lean.as_deref(),
-                    dir.path(),
-                    lake_env,
-                    &expected_theorems,
-                )?
-            }
-            KernelKind::ConLeche => {
-                let (dir, lake_env) = olean_dir.as_ref().expect("compiled olean");
-                run_external_olean_kernel(
-                    cfg,
-                    kernel,
-                    cfg.binaries.con_leche.as_deref(),
-                    dir.path(),
-                    lake_env,
-                    &expected_theorems,
-                )?
-            }
-            KernelKind::ConRon => {
-                let (dir, lake_env) = olean_dir.as_ref().expect("compiled olean");
-                run_external_olean_kernel(
-                    cfg,
-                    kernel,
-                    cfg.binaries.con_ron.as_deref(),
-                    dir.path(),
-                    lake_env,
-                    &expected_theorems,
-                )?
-            }
-            KernelKind::Nanoda => {
-                let (dir, lake_env) = olean_dir.as_ref().expect("compiled olean");
-                run_external_olean_kernel(
-                    cfg,
-                    kernel,
-                    cfg.binaries.nanoda.as_deref(),
-                    dir.path(),
-                    lake_env,
-                    &expected_theorems,
-                )?
-            }
-        };
+    let verdicts = run_kernels_in_order(
+        cfg,
+        &solution_src,
+        olean_dir.as_ref(),
+        &required,
+        &expected_theorems,
+    )?;
+    for verdict in &verdicts {
         for axs in verdict.axioms_observed.values() {
             for ax in axs {
                 axioms_set.insert(ax.clone());
             }
         }
-        verdicts.push(verdict);
     }
 
     let canary_verified = match &cfg.canary_theorem {
@@ -1047,5 +1116,138 @@ exec "$@"
             err,
             DrypointError::KernelVerificationFailed { ref kernel, .. } if kernel == "con-ron"
         ));
+    }
+
+    #[test]
+    fn paranoid_five_kernel_runs_concurrently_and_preserves_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let proj = dir.path().join("proj");
+        let bin_dir = dir.path().join("bins");
+        let barrier_dir = dir.path().join("barrier");
+        fs::create_dir_all(&proj).unwrap();
+        fs::create_dir_all(&bin_dir).unwrap();
+        fs::create_dir_all(&barrier_dir).unwrap();
+
+        let comp = proj.join("comparator.json");
+        fs::write(
+            &comp,
+            r#"{
+              "lean_version": "leanprover/lean4:v4.36.0",
+              "paranoid": true,
+              "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"],
+              "forbidden_axioms": ["sorryAx", "Lean.trustCompiler", "Lean.ofReduceBool", "Lean.ofReduceNat"],
+              "kernels": ["lean4_official", "nanoda", "lean4lean", "con-leche", "con-ron"]
+            }"#,
+        )
+        .unwrap();
+
+        let sol = proj.join("Solution.lean");
+        fs::write(
+            &sol,
+            "import Drypoint.Challenge\ntheorem ok : True := True.intro\ntheorem canary : True := True.intro\n",
+        )
+        .unwrap();
+
+        // Deterministic rendezvous barrier: each kernel touches its marker and waits for all 5.
+        // Sequential execution cannot satisfy the barrier and exits non-zero; concurrent passes.
+        let bdir = barrier_dir.display();
+        let barrier_snippet = |name: &str| {
+            format!(
+                r#"
+touch "{bdir}/{name}"
+i=0
+while [ $i -lt 100 ]; do
+  if [ -f "{bdir}/lean4_official" ] && [ -f "{bdir}/nanoda" ] && [ -f "{bdir}/lean4lean" ] && [ -f "{bdir}/con-leche" ] && [ -f "{bdir}/con-ron" ]; then
+    break
+  fi
+  sleep 0.05
+  i=$((i + 1))
+done
+if [ ! -f "{bdir}/lean4_official" ] || [ ! -f "{bdir}/nanoda" ] || [ ! -f "{bdir}/lean4lean" ] || [ ! -f "{bdir}/con-leche" ] || [ ! -f "{bdir}/con-ron" ]; then
+  exit 1
+fi
+"#
+            )
+        };
+
+        let lake_body = format!(
+            r#"
+if [ "$1" = "env" ] && [ "$2" = "printenv" ]; then
+  echo "LEAN_PATH=/tmp/base_lean"
+  echo "LEAN_SYSROOT=/tmp/sysroot"
+  echo "PATH=/usr/bin:/bin"
+  exit 0
+fi
+if [ "$1" = "env" ] && [ "$2" = "lean" ] && [ "$3" = "-o" ]; then
+  mkdir -p "$(dirname "$4")"
+  touch "$4"
+  exit 0
+fi
+if [ "$1" = "env" ] && [ "$2" = "lean" ]; then
+  {}
+  echo "'ok' depends on axioms: [propext]"
+  echo "'canary' does not depend on any axioms"
+  exit 0
+fi
+shift
+exec "$@"
+"#,
+            barrier_snippet("lean4_official")
+        );
+        let lake = write_exec_script(&bin_dir, "lake", &lake_body);
+        let lean4lean = write_exec_script(
+            &bin_dir,
+            "lean4lean",
+            &format!("{}\nexit 0", barrier_snippet("lean4lean")),
+        );
+        let con_leche = write_exec_script(
+            &bin_dir,
+            "con-leche",
+            &format!("{}\nexit 0", barrier_snippet("con-leche")),
+        );
+        let con_ron = write_exec_script(
+            &bin_dir,
+            "con-ron",
+            &format!("{}\nexit 0", barrier_snippet("con-ron")),
+        );
+        let lean4export = write_exec_script(&bin_dir, "lean4export", "echo '# export'");
+        let nanoda = write_exec_script(
+            &bin_dir,
+            "nanoda_bin",
+            &format!("{}\nexit 0", barrier_snippet("nanoda")),
+        );
+
+        let cfg = ParanoidRunConfig {
+            project_dir: proj,
+            comparator_path: comp,
+            solution_path: sol,
+            challenge_path: None,
+            challenge_module: "Drypoint.Challenge".to_string(),
+            solution_module: "Drypoint.Solution".to_string(),
+            theorems: vec!["ok".to_string()],
+            canary_theorem: Some("canary".to_string()),
+            compare_challenge_holes: false,
+            enforce_landlock_pre_exec: false,
+            profile: VerificationProfile::Paranoid,
+            confinement: ConfinementMode::DevUnconfined,
+            audit_policy: AuditPolicy::default(),
+            binaries: KernelBinaryPaths {
+                lake: Some(lake),
+                lean4lean: Some(lean4lean),
+                con_leche: Some(con_leche),
+                con_ron: Some(con_ron),
+                nanoda: Some(nanoda),
+                lean4export: Some(lean4export),
+                bwrap: None,
+            },
+        };
+
+        let report = run_paranoid_verification(&cfg).unwrap();
+        assert!(report.passed);
+        assert_eq!(report.verdicts.len(), 5);
+        assert_eq!(
+            report.verdicts.iter().map(|v| v.kernel).collect::<Vec<_>>(),
+            VerificationProfile::Paranoid.required_kernels()
+        );
     }
 }
