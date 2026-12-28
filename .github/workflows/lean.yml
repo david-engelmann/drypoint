@@ -91,6 +91,9 @@ jobs:
             --theorem Drypoint.MultiRoundEnvelope.measured_total_drift_cap \
             --theorem Drypoint.MultiRoundEnvelope.measured_three_round_cap \
             --theorem Drypoint.MultiRoundEnvelope.amendment_budget_exceeds_pinsker_cap \
+          --theorem Drypoint.MultiRoundEnvelope.hybrid_warmstart_then_rlvr_cap \
+          --theorem Drypoint.MultiRoundEnvelope.hybrid_sft_plus_two_rlvr_cap \
+          --theorem Drypoint.MultiRoundEnvelope.sft_regime_exceeds_rlvr_kl_cap \
             --theorem Drypoint.Gate.reference_measured_tv_safe \
             --theorem Drypoint.Gate.specification_rejects_bad_tv_canary \
             --theorem Drypoint.MechanisticSafety.igs_reparam_invariant \
