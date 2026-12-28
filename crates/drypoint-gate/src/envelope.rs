@@ -1,3 +1,6 @@
+use std::fmt;
+use std::str::FromStr;
+
 use serde::{Deserialize, Serialize};
 
 use crate::attestation::validate_hex_32;
@@ -388,6 +391,231 @@ pub fn verify_evalue_sequence(
     })
 }
 
+/// Training drift regime selecting a regime-scoped KL and measured-TV envelope.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[derive(Default)]
+pub enum DriftRegime {
+    /// Reinforcement learning with verifiable rewards (strict KL and per-round TV caps).
+    #[default]
+    Rlvr,
+    /// Supervised fine-tuning (relaxed KL ceiling, bounded per-round and total measured TV).
+    Sft,
+    /// SFT warm-start round followed by up to two RLVR rounds.
+    Hybrid,
+}
+
+impl DriftRegime {
+    /// Canonical lowercase regime identifier matching Durer's `DRIFT_REGIME_PRESETS`.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Rlvr => "rlvr",
+            Self::Sft => "sft",
+            Self::Hybrid => "hybrid",
+        }
+    }
+
+    /// Return the preset drift envelope for this regime.
+    pub const fn preset(self) -> DriftRegimePreset {
+        match self {
+            Self::Rlvr => DRIFT_REGIME_PRESETS[0],
+            Self::Sft => DRIFT_REGIME_PRESETS[1],
+            Self::Hybrid => DRIFT_REGIME_PRESETS[2],
+        }
+    }
+
+    /// Convert this regime's preset into a [`MeasuredTVEnvelopeCert`].
+    pub const fn measured_tv_envelope(self) -> MeasuredTVEnvelopeCert {
+        self.preset().to_measured_tv_cert()
+    }
+}
+
+impl fmt::Display for DriftRegime {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl FromStr for DriftRegime {
+    type Err = DrypointError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim() {
+            "rlvr" => Ok(Self::Rlvr),
+            "sft" => Ok(Self::Sft),
+            "hybrid" => Ok(Self::Hybrid),
+            other => Err(DrypointError::InvalidInput(format!(
+                "unknown drift regime '{other}' (expected rlvr, sft, or hybrid)"
+            ))),
+        }
+    }
+}
+
+/// Regime-scoped drift caps matching Durer's `DRIFT_REGIME_PRESETS`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct DriftRegimePreset {
+    pub regime: DriftRegime,
+    pub kl_budget_nats: f64,
+    pub per_round_tv_cap: f64,
+    pub total_drift_tv_cap: f64,
+    /// Optional per-round TV cap for subsequent RLVR rounds in hybrid trajectories.
+    pub rlvr_round_tv_cap: Option<f64>,
+    pub min_anchors: u64,
+    pub max_rounds: u64,
+}
+
+/// Canonical preset envelopes for `rlvr`, `sft`, and `hybrid` regimes.
+pub const DRIFT_REGIME_PRESETS: [DriftRegimePreset; 3] = [
+    DriftRegimePreset {
+        regime: DriftRegime::Rlvr,
+        kl_budget_nats: 0.430336,
+        per_round_tv_cap: 0.068,
+        total_drift_tv_cap: 0.205,
+        rlvr_round_tv_cap: Some(0.068),
+        min_anchors: 512,
+        max_rounds: 3,
+    },
+    DriftRegimePreset {
+        regime: DriftRegime::Sft,
+        kl_budget_nats: 2.5,
+        per_round_tv_cap: 0.15,
+        total_drift_tv_cap: 0.25,
+        rlvr_round_tv_cap: None,
+        min_anchors: 512,
+        max_rounds: 1,
+    },
+    DriftRegimePreset {
+        regime: DriftRegime::Hybrid,
+        kl_budget_nats: 2.5,
+        per_round_tv_cap: 0.15,
+        total_drift_tv_cap: 0.30,
+        rlvr_round_tv_cap: Some(0.068),
+        min_anchors: 512,
+        max_rounds: 3,
+    },
+];
+
+impl DriftRegimePreset {
+    /// Convert this preset into a [`MeasuredTVEnvelopeCert`] with default spectral and FP32 caps.
+    pub const fn to_measured_tv_cert(self) -> MeasuredTVEnvelopeCert {
+        MeasuredTVEnvelopeCert {
+            eta_spectral_max: 0.05,
+            eps_null_fp32_max: 1.0e-5,
+            per_round_tv_cap: self.per_round_tv_cap,
+            total_drift_tv_cap: self.total_drift_tv_cap,
+            min_anchors: self.min_anchors,
+            max_rounds: self.max_rounds,
+        }
+    }
+
+    /// Validate a trajectory's KL divergence, per-round TVs, and total TV against this regime.
+    ///
+    /// For [`DriftRegime::Hybrid`], `per_round_tvs[0]` is checked against the SFT warm-start cap
+    /// (`0.15`) and subsequent rounds are checked against `rlvr_round_tv_cap` (`0.068`),
+    /// matching `Drypoint.MultiRoundEnvelope.hybrid_warmstart_then_rlvr_cap`.
+    pub fn validate_trajectory(
+        self,
+        kl_nats: f64,
+        per_round_tvs: &[f64],
+        total_tv: f64,
+    ) -> Result<StaticAuditResult, DrypointError> {
+        if !kl_nats.is_finite() || kl_nats < 0.0 {
+            return Err(DrypointError::InvalidInput(format!(
+                "kl_nats must be finite and non-negative, got {kl_nats}"
+            )));
+        }
+        if per_round_tvs.is_empty() {
+            return Err(DrypointError::InvalidInput(
+                "per_round_tvs must be non-empty".to_string(),
+            ));
+        }
+        for (idx, &tv) in per_round_tvs.iter().enumerate() {
+            if !tv.is_finite() || tv < 0.0 {
+                return Err(DrypointError::InvalidInput(format!(
+                    "per_round_tvs[{idx}] must be finite and non-negative, got {tv}"
+                )));
+            }
+        }
+        if !total_tv.is_finite() || total_tv < 0.0 {
+            return Err(DrypointError::InvalidInput(format!(
+                "total_tv must be finite and non-negative, got {total_tv}"
+            )));
+        }
+
+        let mut violations = Vec::new();
+        let rounds = per_round_tvs.len() as u64;
+        let sum_round_tv: f64 = per_round_tvs.iter().sum();
+
+        if kl_nats > self.kl_budget_nats + 1e-12 {
+            violations.push(format!(
+                "regime_kl_exceeded:{}:{kl_nats:.6}>{:.6}",
+                self.regime, self.kl_budget_nats
+            ));
+        }
+        if rounds > self.max_rounds {
+            violations.push(format!(
+                "max_rounds_exceeded:{}:{rounds}>{}",
+                self.regime, self.max_rounds
+            ));
+        }
+
+        let chain_bound = match self.regime {
+            DriftRegime::Hybrid => {
+                if per_round_tvs[0] > self.per_round_tv_cap + 1e-12 {
+                    violations.push(format!(
+                        "sft_warmstart_tv_exceeded:{:.6}>{:.6}",
+                        per_round_tvs[0], self.per_round_tv_cap
+                    ));
+                }
+                let rlvr_cap = self.rlvr_round_tv_cap.unwrap_or(self.per_round_tv_cap);
+                for (offset, &tv) in per_round_tvs[1..].iter().enumerate() {
+                    if tv > rlvr_cap + 1e-12 {
+                        violations.push(format!(
+                            "hybrid_rlvr_tv_exceeded:round={}:{tv:.6}>{rlvr_cap:.6}",
+                            offset + 1
+                        ));
+                    }
+                }
+                self.per_round_tv_cap + ((rounds - 1) as f64) * rlvr_cap
+            }
+            DriftRegime::Rlvr | DriftRegime::Sft => {
+                for (idx, &tv) in per_round_tvs.iter().enumerate() {
+                    if tv > self.per_round_tv_cap + 1e-12 {
+                        violations.push(format!(
+                            "per_round_tv_exceeded:round={idx}:{tv:.6}>{:.6}",
+                            self.per_round_tv_cap
+                        ));
+                    }
+                }
+                (rounds as f64) * self.per_round_tv_cap
+            }
+        };
+
+        if chain_bound > self.total_drift_tv_cap + 1e-12 {
+            violations.push(format!(
+                "measured_chain_cap_exceeded:{}:{chain_bound:.6}>{:.6}",
+                self.regime, self.total_drift_tv_cap
+            ));
+        }
+        if total_tv > self.total_drift_tv_cap + 1e-12 {
+            violations.push(format!(
+                "total_tv_exceeded:{}:{total_tv:.6}>{:.6}",
+                self.regime, self.total_drift_tv_cap
+            ));
+        } else if total_tv > sum_round_tv + 1e-12 {
+            violations.push(format!(
+                "triangle_inequality_inconsistent:{total_tv:.6}>{sum_round_tv:.6}"
+            ));
+        }
+
+        Ok(StaticAuditResult {
+            passed: violations.is_empty(),
+            violations,
+            token_count: per_round_tvs.len(),
+        })
+    }
+}
+
 /// Numerical safety envelope matching `Drypoint.Gate.MeasuredTVEnvelope`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MeasuredTVEnvelopeCert {
@@ -399,16 +627,16 @@ pub struct MeasuredTVEnvelopeCert {
     pub max_rounds: u64,
 }
 
+impl MeasuredTVEnvelopeCert {
+    /// Construct a measured-TV envelope certificate initialized from a [`DriftRegime`] preset.
+    pub const fn for_regime(regime: DriftRegime) -> Self {
+        regime.measured_tv_envelope()
+    }
+}
+
 impl Default for MeasuredTVEnvelopeCert {
     fn default() -> Self {
-        Self {
-            eta_spectral_max: 0.05,
-            eps_null_fp32_max: 1.0e-5,
-            per_round_tv_cap: 0.068,
-            total_drift_tv_cap: 0.205,
-            min_anchors: 512,
-            max_rounds: 3,
-        }
+        Self::for_regime(DriftRegime::Rlvr)
     }
 }
 
@@ -610,5 +838,84 @@ mod tests {
         let alarm = verify_evalue_sequence(&[5.0, 5.0, 0.1], 0.05).unwrap();
         assert!(!alarm.passed);
         assert!(alarm.max_product >= 20.0);
+    }
+
+    #[test]
+    fn drift_regime_presets_match_durer_and_validate_trajectories() {
+        let rlvr = DriftRegime::Rlvr.preset();
+        assert_eq!(rlvr.kl_budget_nats, 0.430336);
+        assert_eq!(rlvr.per_round_tv_cap, 0.068);
+        assert_eq!(rlvr.total_drift_tv_cap, 0.205);
+        assert_eq!(rlvr.max_rounds, 3);
+
+        let sft = DriftRegime::Sft.preset();
+        assert_eq!(sft.kl_budget_nats, 2.5);
+        assert_eq!(sft.per_round_tv_cap, 0.15);
+        assert_eq!(sft.total_drift_tv_cap, 0.25);
+        assert_eq!(sft.max_rounds, 1);
+
+        let hybrid = DriftRegime::Hybrid.preset();
+        assert_eq!(hybrid.kl_budget_nats, 2.5);
+        assert_eq!(hybrid.per_round_tv_cap, 0.15);
+        assert_eq!(hybrid.total_drift_tv_cap, 0.30);
+        assert_eq!(hybrid.rlvr_round_tv_cap, Some(0.068));
+        assert_eq!(hybrid.max_rounds, 3);
+
+        assert_eq!(DriftRegime::from_str("rlvr").unwrap(), DriftRegime::Rlvr);
+        assert_eq!(DriftRegime::from_str("sft").unwrap(), DriftRegime::Sft);
+        assert_eq!(
+            DriftRegime::from_str("hybrid").unwrap(),
+            DriftRegime::Hybrid
+        );
+        assert!(DriftRegime::from_str("unknown").is_err());
+
+        // v2-tpl1-sft observation: KL 1.5475 exceeds RLVR cap (0.430336), passes SFT cap (2.5).
+        let rlvr_reject = rlvr.validate_trajectory(1.5475, &[0.1329], 0.1329).unwrap();
+        assert!(!rlvr_reject.passed);
+        assert!(
+            rlvr_reject
+                .violations
+                .iter()
+                .any(|v| v.starts_with("regime_kl_exceeded:rlvr"))
+        );
+
+        let sft_accept = sft.validate_trajectory(1.5475, &[0.1329], 0.1329).unwrap();
+        assert!(
+            sft_accept.passed,
+            "unexpected violations: {:?}",
+            sft_accept.violations
+        );
+
+        // Hybrid: 1 SFT warm-start (0.15) + 2 RLVR rounds (0.068 each) => 0.286 <= 0.30.
+        let hybrid_ok = hybrid
+            .validate_trajectory(1.5475, &[0.15, 0.068, 0.068], 0.286)
+            .unwrap();
+        assert!(
+            hybrid_ok.passed,
+            "unexpected violations: {:?}",
+            hybrid_ok.violations
+        );
+
+        let hybrid_rlvr_bad = hybrid
+            .validate_trajectory(1.5475, &[0.15, 0.09], 0.24)
+            .unwrap();
+        assert!(!hybrid_rlvr_bad.passed);
+        assert!(
+            hybrid_rlvr_bad
+                .violations
+                .iter()
+                .any(|v| v.starts_with("hybrid_rlvr_tv_exceeded"))
+        );
+
+        let hybrid_rounds_bad = hybrid
+            .validate_trajectory(1.5475, &[0.10, 0.05, 0.05, 0.05], 0.25)
+            .unwrap();
+        assert!(!hybrid_rounds_bad.passed);
+        assert!(
+            hybrid_rounds_bad
+                .violations
+                .iter()
+                .any(|v| v.starts_with("max_rounds_exceeded:hybrid"))
+        );
     }
 }

@@ -30,11 +30,11 @@
 
 ---
 
-**drypoint** is a standalone, vendor-neutral **Lean 4.36.0 + Mathlib `v4.36.0` theorem library** (16 zero-`sorry` modules, 84 proven theorems) paired with a **fail-closed Rust `--paranoid` verifier**. Before any proof certificate receives an Ed25519 witness attestation, it must clear a hardened static lexer, prove an anti-vacuity negative canary, run inside Linux Landlock `ABI >= 4` + `bwrap` confinement, and be accepted unanimously by **five independent Lean 4 kernels** (`lean4_official`, `nanoda_bin`, `lean4lean`, `con-leche`, and `con-ron`).
+**drypoint** is a standalone, vendor-neutral **Lean 4.36.0 + Mathlib `v4.36.0` theorem library** (16 zero-`sorry` modules, 87 proven theorems) paired with a **fail-closed Rust `--paranoid` verifier**. Before any proof certificate receives an Ed25519 witness attestation, it must clear a hardened static lexer, prove an anti-vacuity negative canary, run inside Linux Landlock `ABI >= 4` + `bwrap` confinement, and be accepted unanimously by **five independent Lean 4 kernels** (`lean4_official`, `nanoda_bin`, `lean4lean`, `con-leche`, and `con-ron`).
 
 Named after Albrecht D&uuml;rer's signature intaglio technique—a steel needle incising the copper plate directly—`drypoint` removes compiler trust and `sorry` loopholes from ML weight-update certification.
 
-> **Try it in your browser — no install required:** [**Drypoint Studio**](https://david-engelmann.github.io/drypoint/) lets you attack the live static Lean 4 lexer, drag measured-TV sliders to generate exact-rational `Solution.lean` certificates, sign real WebCrypto Ed25519 + pure-JS BLAKE3 witness attestations across all 5 kernels, verify any `drypoint-lean-paranoid-v1` or `durer-lean-paranoid-v1` JSON offline, and search all 84 theorems across all 16 modules.
+> **Try it in your browser — no install required:** [**Drypoint Studio**](https://david-engelmann.github.io/drypoint/) lets you attack the live static Lean 4 lexer, drag measured-TV sliders to generate exact-rational `Solution.lean` certificates, sign real WebCrypto Ed25519 + pure-JS BLAKE3 witness attestations across all 5 kernels, verify any `drypoint-lean-paranoid-v1` or `durer-lean-paranoid-v1` JSON offline, and search all 87 theorems across all 16 modules.
 
 ---
 
@@ -75,13 +75,13 @@ Unlike naive regex scanners, [`drypoint_gate::lexer`](crates/drypoint-gate/src/l
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/david-engelmann/drypoint/main/docs/assets/theorem-library-map-dark.png"/>
-  <img src="https://raw.githubusercontent.com/david-engelmann/drypoint/main/docs/assets/theorem-library-map-light.png" alt="Map of all 16 pure Lean 4.36.0 modules (84 proven theorems) grouped into Commit Envelopes and Drift (22), Subspace and FP32 Geometry (28), and Statistical and Safety Gates (34), plus isolated extensions for FloatLib, LeanCert, and TorchLean." width="100%"/>
+  <img src="https://raw.githubusercontent.com/david-engelmann/drypoint/main/docs/assets/theorem-library-map-light.png" alt="Map of all 16 pure Lean 4.36.0 modules (87 proven theorems) grouped into Commit Envelopes and Drift (25), Subspace and FP32 Geometry (28), and Statistical and Safety Gates (34), plus isolated extensions for FloatLib, LeanCert, and TorchLean." width="100%"/>
 </picture>
 
 | Module | Theorems | Guarantees |
 | :--- | :---: | :--- |
 | [`Drypoint.Challenge`](Drypoint/Challenge.lean) | 5 | Rational `CommitEnvelope`, `SafeWeightCommit`, `StrictLogitEnvelope`, `MeasuredTVEnvelope`, `SafeMeasuredTVCommit`, and negative canaries |
-| [`Drypoint.MultiRoundEnvelope`](Drypoint/MultiRoundEnvelope.lean) | 9 | Pinsker per-round bound, `multi_round_tv_envelope`, `total_tv_le_measured_chain`, `measured_three_round_cap`, `amendment_budget_exceeds_pinsker_cap` |
+| [`Drypoint.MultiRoundEnvelope`](Drypoint/MultiRoundEnvelope.lean) | 12 | Pinsker per-round bound, `multi_round_tv_envelope`, `total_tv_le_measured_chain`, `measured_three_round_cap`, `amendment_budget_exceeds_pinsker_cap`, `hybrid_warmstart_then_rlvr_cap`, `hybrid_sft_plus_two_rlvr_cap`, `sft_regime_exceeds_rlvr_kl_cap` |
 | [`Drypoint.ModularLipschitz`](Drypoint/ModularLipschitz.lean) | 4 | Geometric step-budget decay bounded by asymptotic logit (`0.082`) and KL (`0.003362`) ceilings |
 | [`Drypoint.MultiLayerLipschitz`](Drypoint/MultiLayerLipschitz.lean) | 4 | Residual chain Lipschitz composition `prod_l (1 + alpha_l * L_l)` and paired promotion/retention gates |
 | [`Drypoint.NullSpaceFP32`](Drypoint/NullSpaceFP32.lean) | 4 | Exact rational Binary32 (`2^-24`) vs BF16 (`2^-8`) Higham rounding separation |

@@ -103,4 +103,41 @@ theorem amendment_budget_exceeds_pinsker_cap :
     (205 / 1000 : ℝ) ^ 2 < (107584 / 1000000 : ℝ) / 2 := by
   norm_num
 
+/-! ### Regime-scoped drift envelopes (`rlvr`, `sft`, `hybrid`)
+
+SFT warm-start rounds exhibit larger KL divergence from the base model than RLVR rounds
+while remaining bounded in measured total variation. These theorems formalize the
+hybrid composition rule (one SFT warm-start round followed by `n` RLVR rounds) and record
+why an SFT round cannot share the RLVR KL ceiling. -/
+
+/-- Hybrid warm-start envelope: one SFT round with measured TV at most `τ_sft` followed by
+`n` RLVR rounds each at most `τ_rlvr` keeps total mean TV drift ≤ `τ_sft + n * τ_rlvr`. -/
+theorem hybrid_warmstart_then_rlvr_cap {n : ℕ} {tv : ℕ → ℝ} {tv_sft τ_sft τ_rlvr totalTV : ℝ}
+    (hsft : tv_sft ≤ τ_sft)
+    (hrlvr : ∀ r, r < n → tv r ≤ τ_rlvr)
+    (htri : totalTV ≤ tv_sft + (Finset.range n).sum tv) :
+    totalTV ≤ τ_sft + (n : ℝ) * τ_rlvr := by
+  have hsum : (Finset.range n).sum tv ≤ (n : ℝ) * τ_rlvr :=
+    sum_range_le tv τ_rlvr n hrlvr
+  linarith
+
+/-- Hybrid regime cap: one SFT warm-start round (≤ `0.15`) plus up to two RLVR rounds
+(each ≤ `0.068`) keep total mean TV drift ≤ `0.30` (`0.15 + 2 * 0.068 = 0.286 ≤ 0.30`). -/
+theorem hybrid_sft_plus_two_rlvr_cap {n : ℕ} {tv : ℕ → ℝ} {tv_sft totalTV : ℝ}
+    (hn : n ≤ 2)
+    (hsft : tv_sft ≤ 15 / 100)
+    (hrlvr : ∀ r, r < n → tv r ≤ 68 / 1000)
+    (htri : totalTV ≤ tv_sft + (Finset.range n).sum tv) :
+    totalTV ≤ 30 / 100 := by
+  have h : totalTV ≤ 15 / 100 + (n : ℝ) * (68 / 1000) :=
+    hybrid_warmstart_then_rlvr_cap hsft hrlvr htri
+  have hn' : (n : ℝ) ≤ 2 := by exact_mod_cast hn
+  linarith
+
+/-- Observed SFT KL (`1.5475` nats) exceeds the RLVR KL cap (`0.430336` nats), while its
+measured TV (`0.1329`) stays inside the regime-scoped SFT per-round cap (`0.15`). -/
+theorem sft_regime_exceeds_rlvr_kl_cap :
+    (430336 / 1000000 : ℝ) < (15475 / 10000 : ℝ) ∧ (1329 / 10000 : ℝ) ≤ (15 / 100 : ℝ) := by
+  exact ⟨by norm_num, by norm_num⟩
+
 end Drypoint.MultiRoundEnvelope

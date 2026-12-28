@@ -4,12 +4,13 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use drypoint_gate::{
-    AuditPolicy, KernelBinaryPaths, LoogleIndex, MAX_LEAN_TOKENS, MatrixF32,
-    MeasuredTVEnvelopeCert, ParanoidRunConfig, VerificationProfile, audit_lean_directory,
-    audit_solution_source, blake3_hex, compute_artifact_digest, compute_canonical_dir_digest,
-    generate_ed25519_signing_key, render_audit_sarif, run_paranoid_verification,
-    sign_durer_lean_attestation, sign_paranoid_attestation, verify_durer_lean_attestation,
-    verify_measured_tv_envelope, verify_paranoid_attestation,
+    AuditPolicy, DRIFT_REGIME_PRESETS, DriftRegime, KernelBinaryPaths, LoogleIndex,
+    MAX_LEAN_TOKENS, MatrixF32, MeasuredTVEnvelopeCert, ParanoidRunConfig, VerificationProfile,
+    audit_lean_directory, audit_lean_source, audit_solution_source, blake3_hex,
+    compute_artifact_digest, compute_canonical_dir_digest, generate_ed25519_signing_key,
+    render_audit_sarif, run_paranoid_verification, sign_durer_lean_attestation,
+    sign_paranoid_attestation, verify_durer_lean_attestation, verify_measured_tv_envelope,
+    verify_paranoid_attestation,
 };
 use tempfile::tempdir;
 
@@ -419,4 +420,62 @@ fn real_drypoint_lean_directory_passes_batch_audit_and_sarif() {
     let sarif = render_audit_sarif(&report);
     assert_eq!(sarif["version"], "2.1.0");
     assert_eq!(sarif["runs"][0]["results"].as_array().unwrap().len(), 0);
+}
+
+#[test]
+fn multi_round_envelope_passes_static_lexer_and_regime_presets_validate() {
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap();
+    let lean_path = repo_root.join("Drypoint/MultiRoundEnvelope.lean");
+    let source = fs::read_to_string(&lean_path).unwrap();
+    let audit = audit_lean_source(&source, &AuditPolicy::default());
+    assert!(
+        audit.passed,
+        "MultiRoundEnvelope.lean failed static gate: {:?}",
+        audit.violations
+    );
+    assert!(source.contains("theorem hybrid_warmstart_then_rlvr_cap"));
+    assert!(source.contains("theorem hybrid_sft_plus_two_rlvr_cap"));
+    assert!(source.contains("theorem sft_regime_exceeds_rlvr_kl_cap"));
+
+    assert_eq!(DRIFT_REGIME_PRESETS.len(), 3);
+    assert_eq!(
+        MeasuredTVEnvelopeCert::for_regime(DriftRegime::Rlvr),
+        MeasuredTVEnvelopeCert::default()
+    );
+    assert_eq!(serde_json::to_string(&DriftRegime::Sft).unwrap(), "\"sft\"");
+    assert_eq!(
+        serde_json::to_string(&DriftRegime::Hybrid).unwrap(),
+        "\"hybrid\""
+    );
+
+    let sft_cert = DriftRegime::Sft.measured_tv_envelope();
+    let w = MatrixF32::new(2, 2, vec![1.0, 0.0, 0.0, 1.0]).unwrap();
+    let zero = MatrixF32::new(2, 2, vec![0.0, 0.0, 0.0, 0.0]).unwrap();
+    let k = MatrixF32::new(2, 2, vec![1.0, 0.0, 0.0, 1.0]).unwrap();
+    let canary = MatrixF32::new(2, 2, vec![0.5, 0.0, 0.0, 0.5]).unwrap();
+    let ad = "a".repeat(64);
+    let ec = "b".repeat(64);
+
+    let sft_res = verify_measured_tv_envelope(
+        &sft_cert,
+        &w,
+        &zero,
+        &k,
+        &canary,
+        &[0.1329],
+        0.1329,
+        512,
+        &ad,
+        &ec,
+    )
+    .unwrap();
+    assert!(
+        sft_res.passed,
+        "SFT envelope failed: {:?}",
+        sft_res.violations
+    );
 }

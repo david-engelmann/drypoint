@@ -41,9 +41,10 @@ pub use comparator::{
     VerificationProfile, audit_comparator_config, audit_comparator_json,
 };
 pub use envelope::{
-    BINARY32_UNIT_ROUNDOFF, CommitEnvelopeCert, EValueGateResult, MatrixF32,
-    MeasuredTVEnvelopeCert, MeasuredTVGateResult, verify_commit_envelope_numerics,
-    verify_evalue_sequence, verify_lossless_rejection_sampling, verify_measured_tv_envelope,
+    BINARY32_UNIT_ROUNDOFF, CommitEnvelopeCert, DRIFT_REGIME_PRESETS, DriftRegime,
+    DriftRegimePreset, EValueGateResult, MatrixF32, MeasuredTVEnvelopeCert, MeasuredTVGateResult,
+    verify_commit_envelope_numerics, verify_evalue_sequence, verify_lossless_rejection_sampling,
+    verify_measured_tv_envelope,
 };
 pub use error::DrypointError;
 pub use kernel::{
