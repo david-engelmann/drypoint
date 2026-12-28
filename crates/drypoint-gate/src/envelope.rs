@@ -451,13 +451,14 @@ impl FromStr for DriftRegime {
     }
 }
 
-/// Regime-scoped drift caps matching Durer's `DRIFT_REGIME_PRESETS`.
+/// Regime-scoped drift caps matching Durer's `DRIFT_REGIME_PRESETS` (`durer/train/gate.py` at `6ceb219`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct DriftRegimePreset {
     pub regime: DriftRegime,
     pub kl_budget_nats: f64,
     pub per_round_tv_cap: f64,
     pub total_drift_tv_cap: f64,
+    pub eta_spectral_max: f64,
     /// Optional per-round TV cap for subsequent RLVR rounds in hybrid trajectories.
     pub rlvr_round_tv_cap: Option<f64>,
     pub min_anchors: u64,
@@ -465,30 +466,37 @@ pub struct DriftRegimePreset {
 }
 
 /// Canonical preset envelopes for `rlvr`, `sft`, and `hybrid` regimes.
+///
+/// Matches `durer/train/gate.py` (`6ceb219`). For `hybrid`, `max_rounds = 3` counts total
+/// rounds (1 SFT warm-start round + up to 2 RLVR rounds): `0.20 + 2 * 0.068 = 0.336 <= 0.40`,
+/// while a 3rd RLVR round would reach `0.20 + 3 * 0.068 = 0.404 > 0.40`.
 pub const DRIFT_REGIME_PRESETS: [DriftRegimePreset; 3] = [
     DriftRegimePreset {
         regime: DriftRegime::Rlvr,
         kl_budget_nats: 0.430336,
         per_round_tv_cap: 0.068,
         total_drift_tv_cap: 0.205,
+        eta_spectral_max: 1.0,
         rlvr_round_tv_cap: Some(0.068),
         min_anchors: 512,
         max_rounds: 3,
     },
     DriftRegimePreset {
         regime: DriftRegime::Sft,
-        kl_budget_nats: 2.5,
-        per_round_tv_cap: 0.15,
-        total_drift_tv_cap: 0.25,
+        kl_budget_nats: 2.0,
+        per_round_tv_cap: 0.20,
+        total_drift_tv_cap: 0.35,
+        eta_spectral_max: 1.0,
         rlvr_round_tv_cap: None,
         min_anchors: 512,
         max_rounds: 1,
     },
     DriftRegimePreset {
         regime: DriftRegime::Hybrid,
-        kl_budget_nats: 2.5,
-        per_round_tv_cap: 0.15,
-        total_drift_tv_cap: 0.30,
+        kl_budget_nats: 2.0,
+        per_round_tv_cap: 0.20,
+        total_drift_tv_cap: 0.40,
+        eta_spectral_max: 1.0,
         rlvr_round_tv_cap: Some(0.068),
         min_anchors: 512,
         max_rounds: 3,
@@ -496,10 +504,10 @@ pub const DRIFT_REGIME_PRESETS: [DriftRegimePreset; 3] = [
 ];
 
 impl DriftRegimePreset {
-    /// Convert this preset into a [`MeasuredTVEnvelopeCert`] with default spectral and FP32 caps.
+    /// Convert this preset into a [`MeasuredTVEnvelopeCert`] with default FP32 null-space cap.
     pub const fn to_measured_tv_cert(self) -> MeasuredTVEnvelopeCert {
         MeasuredTVEnvelopeCert {
-            eta_spectral_max: 0.05,
+            eta_spectral_max: self.eta_spectral_max,
             eps_null_fp32_max: 1.0e-5,
             per_round_tv_cap: self.per_round_tv_cap,
             total_drift_tv_cap: self.total_drift_tv_cap,
@@ -511,7 +519,7 @@ impl DriftRegimePreset {
     /// Validate a trajectory's KL divergence, per-round TVs, and total TV against this regime.
     ///
     /// For [`DriftRegime::Hybrid`], `per_round_tvs[0]` is checked against the SFT warm-start cap
-    /// (`0.15`) and subsequent rounds are checked against `rlvr_round_tv_cap` (`0.068`),
+    /// (`0.20`) and subsequent rounds are checked against `rlvr_round_tv_cap` (`0.068`),
     /// matching `Drypoint.MultiRoundEnvelope.hybrid_warmstart_then_rlvr_cap`.
     pub fn validate_trajectory(
         self,
@@ -846,19 +854,26 @@ mod tests {
         assert_eq!(rlvr.kl_budget_nats, 0.430336);
         assert_eq!(rlvr.per_round_tv_cap, 0.068);
         assert_eq!(rlvr.total_drift_tv_cap, 0.205);
+        assert_eq!(rlvr.eta_spectral_max, 1.0);
+        assert_eq!(rlvr.min_anchors, 512);
         assert_eq!(rlvr.max_rounds, 3);
 
         let sft = DriftRegime::Sft.preset();
-        assert_eq!(sft.kl_budget_nats, 2.5);
-        assert_eq!(sft.per_round_tv_cap, 0.15);
-        assert_eq!(sft.total_drift_tv_cap, 0.25);
+        assert_eq!(sft.kl_budget_nats, 2.0);
+        assert_eq!(sft.per_round_tv_cap, 0.20);
+        assert_eq!(sft.total_drift_tv_cap, 0.35);
+        assert_eq!(sft.eta_spectral_max, 1.0);
+        assert_eq!(sft.min_anchors, 512);
         assert_eq!(sft.max_rounds, 1);
 
         let hybrid = DriftRegime::Hybrid.preset();
-        assert_eq!(hybrid.kl_budget_nats, 2.5);
-        assert_eq!(hybrid.per_round_tv_cap, 0.15);
-        assert_eq!(hybrid.total_drift_tv_cap, 0.30);
+        assert_eq!(hybrid.kl_budget_nats, 2.0);
+        assert_eq!(hybrid.per_round_tv_cap, 0.20);
+        assert_eq!(hybrid.total_drift_tv_cap, 0.40);
+        assert_eq!(hybrid.eta_spectral_max, 1.0);
         assert_eq!(hybrid.rlvr_round_tv_cap, Some(0.068));
+        assert_eq!(hybrid.min_anchors, 512);
+        // 1 SFT warm-start + 2 RLVR rounds = 3 total rounds (0.20 + 2 * 0.068 = 0.336 <= 0.40).
         assert_eq!(hybrid.max_rounds, 3);
 
         assert_eq!(DriftRegime::from_str("rlvr").unwrap(), DriftRegime::Rlvr);
@@ -869,7 +884,7 @@ mod tests {
         );
         assert!(DriftRegime::from_str("unknown").is_err());
 
-        // v2-tpl1-sft observation: KL 1.5475 exceeds RLVR cap (0.430336), passes SFT cap (2.5).
+        // v2-tpl1-sft observation: KL 1.5475 exceeds RLVR cap (0.430336), passes SFT cap (2.0).
         let rlvr_reject = rlvr.validate_trajectory(1.5475, &[0.1329], 0.1329).unwrap();
         assert!(!rlvr_reject.passed);
         assert!(
@@ -886,9 +901,9 @@ mod tests {
             sft_accept.violations
         );
 
-        // Hybrid: 1 SFT warm-start (0.15) + 2 RLVR rounds (0.068 each) => 0.286 <= 0.30.
+        // Hybrid: 1 SFT warm-start (0.20) + 2 RLVR rounds (0.068 each) => 0.336 <= 0.40.
         let hybrid_ok = hybrid
-            .validate_trajectory(1.5475, &[0.15, 0.068, 0.068], 0.286)
+            .validate_trajectory(1.5475, &[0.20, 0.068, 0.068], 0.336)
             .unwrap();
         assert!(
             hybrid_ok.passed,
@@ -897,7 +912,7 @@ mod tests {
         );
 
         let hybrid_rlvr_bad = hybrid
-            .validate_trajectory(1.5475, &[0.15, 0.09], 0.24)
+            .validate_trajectory(1.5475, &[0.20, 0.09], 0.29)
             .unwrap();
         assert!(!hybrid_rlvr_bad.passed);
         assert!(

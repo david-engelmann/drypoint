@@ -121,23 +121,23 @@ theorem hybrid_warmstart_then_rlvr_cap {n : ℕ} {tv : ℕ → ℝ} {tv_sft τ_s
     sum_range_le tv τ_rlvr n hrlvr
   linarith
 
-/-- Hybrid regime cap: one SFT warm-start round (≤ `0.15`) plus up to two RLVR rounds
-(each ≤ `0.068`) keep total mean TV drift ≤ `0.30` (`0.15 + 2 * 0.068 = 0.286 ≤ 0.30`). -/
+/-- Hybrid regime cap: one SFT warm-start round (≤ `0.20`) plus up to two RLVR rounds
+(each ≤ `0.068`) keep total mean TV drift ≤ `0.40` (`0.20 + 2 * 0.068 = 0.336 ≤ 0.40`). -/
 theorem hybrid_sft_plus_two_rlvr_cap {n : ℕ} {tv : ℕ → ℝ} {tv_sft totalTV : ℝ}
     (hn : n ≤ 2)
-    (hsft : tv_sft ≤ 15 / 100)
+    (hsft : tv_sft ≤ 20 / 100)
     (hrlvr : ∀ r, r < n → tv r ≤ 68 / 1000)
     (htri : totalTV ≤ tv_sft + (Finset.range n).sum tv) :
-    totalTV ≤ 30 / 100 := by
-  have h : totalTV ≤ 15 / 100 + (n : ℝ) * (68 / 1000) :=
+    totalTV ≤ 40 / 100 := by
+  have h : totalTV ≤ 20 / 100 + (n : ℝ) * (68 / 1000) :=
     hybrid_warmstart_then_rlvr_cap hsft hrlvr htri
   have hn' : (n : ℝ) ≤ 2 := by exact_mod_cast hn
   linarith
 
 /-- Observed SFT KL (`1.5475` nats) exceeds the RLVR KL cap (`0.430336` nats), while its
-measured TV (`0.1329`) stays inside the regime-scoped SFT per-round cap (`0.15`). -/
+measured TV (`0.1329`) stays inside the regime-scoped SFT per-round cap (`0.20`). -/
 theorem sft_regime_exceeds_rlvr_kl_cap :
-    (430336 / 1000000 : ℝ) < (15475 / 10000 : ℝ) ∧ (1329 / 10000 : ℝ) ≤ (15 / 100 : ℝ) := by
+    (430336 / 1000000 : ℝ) < (15475 / 10000 : ℝ) ∧ (1329 / 10000 : ℝ) ≤ (20 / 100 : ℝ) := by
   exact ⟨by norm_num, by norm_num⟩
 
 end Drypoint.MultiRoundEnvelope

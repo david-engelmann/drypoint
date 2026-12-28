@@ -1,0 +1,37 @@
+{
+  "source_repo": "david-engelmann/durer",
+  "source_path": "durer/train/gate.py",
+  "source_commit": "6ceb219",
+  "presets": [
+    {
+      "regime": "rlvr",
+      "kl_budget_nats": 0.430336,
+      "per_round_tv_cap": 0.068,
+      "total_drift_tv_cap": 0.205,
+      "eta_spectral_max": 1.0,
+      "rlvr_round_tv_cap": 0.068,
+      "min_anchors": 512,
+      "max_rounds": 3
+    },
+    {
+      "regime": "sft",
+      "kl_budget_nats": 2.0,
+      "per_round_tv_cap": 0.20,
+      "total_drift_tv_cap": 0.35,
+      "eta_spectral_max": 1.0,
+      "rlvr_round_tv_cap": null,
+      "min_anchors": 512,
+      "max_rounds": 1
+    },
+    {
+      "regime": "hybrid",
+      "kl_budget_nats": 2.0,
+      "per_round_tv_cap": 0.20,
+      "total_drift_tv_cap": 0.40,
+      "eta_spectral_max": 1.0,
+      "rlvr_round_tv_cap": 0.068,
+      "min_anchors": 512,
+      "max_rounds": 3
+    }
+  ]
+}

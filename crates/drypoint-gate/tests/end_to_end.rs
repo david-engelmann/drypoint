@@ -479,3 +479,89 @@ fn multi_round_envelope_passes_static_lexer_and_regime_presets_validate() {
         sft_res.violations
     );
 }
+
+#[derive(serde::Deserialize)]
+struct DurerPresetFixture {
+    source_commit: String,
+    presets: Vec<drypoint_gate::DriftRegimePreset>,
+}
+
+#[test]
+fn drift_regime_presets_match_durer_fixture() {
+    let fixture_path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/durer_regime_presets.json");
+    let raw = fs::read_to_string(&fixture_path).unwrap();
+    let fixture: DurerPresetFixture = serde_json::from_str(&raw).unwrap();
+    assert_eq!(fixture.source_commit, "6ceb219");
+    assert_eq!(fixture.presets, DRIFT_REGIME_PRESETS.to_vec());
+
+    for preset in &fixture.presets {
+        let cert = MeasuredTVEnvelopeCert::for_regime(preset.regime);
+        assert_eq!(cert.eta_spectral_max, preset.eta_spectral_max);
+        assert_eq!(cert.per_round_tv_cap, preset.per_round_tv_cap);
+        assert_eq!(cert.total_drift_tv_cap, preset.total_drift_tv_cap);
+        assert_eq!(cert.min_anchors, preset.min_anchors);
+        assert_eq!(cert.max_rounds, preset.max_rounds);
+    }
+}
+
+#[test]
+fn theorem_count_matches_readme_and_site() {
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap();
+    let drypoint_dir = repo_root.join("Drypoint");
+
+    let mut total_theorems = 0_usize;
+    let mut multi_round_theorems = 0_usize;
+    for entry in fs::read_dir(&drypoint_dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().and_then(|e| e.to_str()) != Some("lean") {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        let count = text
+            .lines()
+            .filter(|line| line.starts_with("theorem ") || line.starts_with("lemma "))
+            .count();
+        total_theorems += count;
+        if path.file_name().and_then(|n| n.to_str()) == Some("MultiRoundEnvelope.lean") {
+            multi_round_theorems = count;
+        }
+    }
+
+    let readme = fs::read_to_string(repo_root.join("README.md")).unwrap();
+    let site = fs::read_to_string(repo_root.join("site/index.html")).unwrap();
+    let count_str = total_theorems.to_string();
+
+    assert!(
+        readme.contains(&format!("{count_str} proven theorems")),
+        "README.md missing exact theorem count '{count_str} proven theorems'"
+    );
+    assert!(
+        site.contains(&format!("16 Modules · {count_str} Theorems")),
+        "site/index.html header pill missing exact theorem count {count_str}"
+    );
+    assert!(
+        site.contains(&format!("{count_str} proven theorems/lemmas")),
+        "site/index.html explorer subtitle missing exact theorem count {count_str}"
+    );
+    assert!(
+        site.contains(&format!(
+            "name: 'MultiRoundEnvelope', cat: 'Envelopes', count: {multi_round_theorems},"
+        )),
+        "site/index.html MultiRoundEnvelope count does not match {multi_round_theorems}"
+    );
+    for thm in [
+        "hybrid_warmstart_then_rlvr_cap",
+        "hybrid_sft_plus_two_rlvr_cap",
+        "sft_regime_exceeds_rlvr_kl_cap",
+    ] {
+        assert!(
+            site.contains(thm),
+            "site/index.html missing theorem name {thm}"
+        );
+    }
+}

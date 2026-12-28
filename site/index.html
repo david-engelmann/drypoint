@@ -405,7 +405,7 @@
     <div class="pills">
       <span class="pill copper">v0.3.1</span>
       <span class="pill blue">Lean 4.36.0 + Mathlib</span>
-      <span class="pill green">16 Modules · 84 Theorems</span>
+      <span class="pill green">16 Modules · 87 Theorems</span>
       <span class="pill amber">5-Kernel Paranoid</span>
       <span class="pill">Apache-2.0</span>
     </div>
@@ -547,7 +547,7 @@
   <section id="tab-explorer" class="panel">
     <div class="card">
       <h2>16-Module Pure Lean 4.36.0 Theorem &amp; Loogle Explorer</h2>
-      <p class="sub">Search across all 16 zero-<code>sorry</code> modules (84 proven theorems/lemmas, standard 3 axioms only). Click any module to read its source on GitHub.</p>
+      <p class="sub">Search across all 16 zero-<code>sorry</code> modules (87 proven theorems/lemmas, standard 3 axioms only). Click any module to read its source on GitHub.</p>
       <div class="filter-bar">
         <input type="search" id="mod-search" placeholder="Search module, theorem, or concept (e.g. pinsker, igs, ville, stiefel)..." />
         <button class="preset-btn active" data-cat="All">All (16)</button>
@@ -1563,7 +1563,7 @@ document.getElementById('verify-file-input').addEventListener('change', async e 
 // ---------- Tab 4: 16-Module Theorem Explorer ----------
 const MODULES = [
   { name: 'Challenge', cat: 'Envelopes', count: 5, desc: 'Rational CommitEnvelope, SafeWeightCommit, StrictLogitEnvelope, MeasuredTVEnvelope, and anti-vacuity negative canaries.', thms: ['reference_candidate_safe', 'specification_rejects_bad_canary', 'reference_measured_tv_safe', 'specification_rejects_bad_tv_canary'] },
-  { name: 'MultiRoundEnvelope', cat: 'Envelopes', count: 9, desc: 'Pinsker per-round TV bound, linear multi-round drift envelope, measured-TV chain cap (3 × 0.068 ≤ 0.205), and Amendment 1 breach proof.', thms: ['round_tv_le', 'multi_round_tv_envelope', 'total_tv_le_measured_chain', 'measured_three_round_cap', 'amendment_budget_exceeds_pinsker_cap'] },
+  { name: 'MultiRoundEnvelope', cat: 'Envelopes', count: 12, desc: 'Pinsker per-round TV bound, linear multi-round drift envelope, measured-TV chain cap (3 × 0.068 ≤ 0.205), Amendment 1 breach proof, and regime-scoped hybrid/SFT caps.', thms: ['round_tv_le', 'multi_round_tv_envelope', 'total_tv_le_measured_chain', 'measured_three_round_cap', 'amendment_budget_exceeds_pinsker_cap', 'hybrid_warmstart_then_rlvr_cap', 'hybrid_sft_plus_two_rlvr_cap', 'sft_regime_exceeds_rlvr_kl_cap'] },
   { name: 'ModularLipschitz', cat: 'Envelopes', count: 4, desc: 'Geometric step-budget decay bounded by asymptotic logit ceiling (0.082) and KL ceiling (0.003362).', thms: ['finite_step_le_asymptotic', 'default_asymptotic_logit_bound', 'default_asymptotic_kl_bound'] },
   { name: 'MultiLayerLipschitz', cat: 'Envelopes', count: 4, desc: 'Residual chain Lipschitz composition ∏(1 + α_l L_l) and paired promotion/retention gates.', thms: ['residual_product_ge_one', 'equal_models_never_promoted', 'retention_regression_blocks_promotion'] },
   { name: 'NullSpaceFP32', cat: 'Geometry', count: 4, desc: 'Exact rational Binary32 (2⁻²⁴) vs BF16 (2⁻⁸) Higham inner-product rounding separation.', thms: ['unitRoundoff32_pos', 'fp32_within_null_eps', 'bf16_violates_null_eps', 'gammaFactor32_pos'] },
