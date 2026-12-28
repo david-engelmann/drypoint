@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/david-engelmann/drypoint/actions/workflows/ci.yml"><img src="https://github.com/david-engelmann/drypoint/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
   <a href="https://github.com/david-engelmann/drypoint/actions/workflows/lean.yml"><img src="https://github.com/david-engelmann/drypoint/actions/workflows/lean.yml/badge.svg" alt="Lean Formal Verification"/></a>
-  <a href="https://david-engelmann.github.io/drypoint/"><img src="https://img.shields.io/badge/demo-Drypoint%20Studio-e0935d.svg" alt="Live Demo: Drypoint Studio"/></a>
+  <a href="https://drypoint.durer.online/"><img src="https://img.shields.io/badge/demo-Drypoint%20Studio-e0935d.svg" alt="Live Demo: Drypoint Studio"/></a>
   <a href="https://crates.io/crates/drypoint-gate"><img src="https://img.shields.io/crates/v/drypoint-gate.svg" alt="Crates.io"/></a>
   <a href="https://docs.rs/drypoint-gate"><img src="https://docs.rs/drypoint-gate/badge.svg" alt="docs.rs"/></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0"/></a>
@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <a href="https://david-engelmann.github.io/drypoint/"><strong>Live Demo</strong></a> &nbsp;&middot;&nbsp;
+  <a href="https://drypoint.durer.online/"><strong>Live Demo</strong></a> &nbsp;&middot;&nbsp;
   <a href="#how-it-works">How It Works</a> &nbsp;&middot;&nbsp;
   <a href="#measured-tv-drift-envelope">Measured-TV Envelope</a> &nbsp;&middot;&nbsp;
   <a href="#hardened-static-gate">Static Gate</a> &nbsp;&middot;&nbsp;
@@ -34,7 +34,7 @@
 
 Named after Albrecht Durer's signature intaglio technique—a steel needle incising the copper plate directly—`drypoint` removes compiler trust and `sorry` loopholes from ML weight-update certification.
 
-> **Try it in your browser — no install required:** [**Drypoint Studio**](https://david-engelmann.github.io/drypoint/) lets you attack the live static Lean 4 lexer, drag measured-TV sliders to generate exact-rational `Solution.lean` certificates, sign real WebCrypto Ed25519 + pure-JS BLAKE3 witness attestations across all 5 kernels, verify any `drypoint-lean-paranoid-v1` or `durer-lean-paranoid-v1` JSON offline, and search all 87 theorems across all 16 modules.
+> **Try it in your browser — no install required:** [**Drypoint Studio**](https://drypoint.durer.online/) lets you attack the live static Lean 4 lexer, drag measured-TV sliders to generate exact-rational `Solution.lean` certificates, sign real WebCrypto Ed25519 + pure-JS BLAKE3 witness attestations across all 5 kernels, verify any `drypoint-lean-paranoid-v1` or `durer-lean-paranoid-v1` JSON offline, and search all 87 theorems across all 16 modules.
 
 ---
 
@@ -202,10 +202,10 @@ drypoint-gate = "0.3"
 | Repository | Version | Role | Live Site |
 | :--- | :--- | :--- | :--- |
 | [`hardground`](https://github.com/david-engelmann/hardground) | `v1.1.0` | Verifiable task bundles, 8-world SQL vacuity filtering, grader fuzzing, DSSE attestations | — |
-| [`durer`](https://github.com/david-engelmann/durer) | `v1.0.0` | Four-ring gated compounding RL &amp; Ring-0 Merkle commit daemon | [GitHub Pages](https://david-engelmann.github.io/durer/) |
-| [`schlieren`](https://github.com/david-engelmann/schlieren) | `v0.5.1` | Zero-copy weight diffs, factorized LoRA interference, TV vs. Pinsker cards | [GitHub Pages](https://david-engelmann.github.io/schlieren/) |
-| **`drypoint`** | `v0.3.1` | Standalone Lean `4.36.0` theorem library &amp; 5-kernel paranoid verifier | [Drypoint Studio](https://david-engelmann.github.io/drypoint/) |
-| [`trialproof`](https://github.com/david-engelmann/trialproof) | `v0.1.0` (`suite-v1`) | Open-weight malleability benchmark &amp; CN/US/EU 23-model leaderboard | [Leaderboard](https://david-engelmann.github.io/trialproof/) |
+| [`durer`](https://github.com/david-engelmann/durer) | `v1.0.0` | Four-ring gated compounding RL &amp; Ring-0 Merkle commit daemon | [durer.online](https://durer.online/) |
+| [`schlieren`](https://github.com/david-engelmann/schlieren) | `v0.5.1` | Zero-copy weight diffs, factorized LoRA interference, TV vs. Pinsker cards | [schlieren.durer.online](https://schlieren.durer.online/) |
+| **`drypoint`** | `v0.3.1` | Standalone Lean `4.36.0` theorem library &amp; 5-kernel paranoid verifier | [Drypoint Studio](https://drypoint.durer.online/) |
+| [`trialproof`](https://github.com/david-engelmann/trialproof) | `v0.1.0` (`suite-v1`) | Open-weight malleability benchmark &amp; CN/US/EU 23-model leaderboard | [Leaderboard](https://trialproof.dev/) |
 
 ## Contributing & Security
 
