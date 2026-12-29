@@ -397,6 +397,15 @@
     cursor: pointer;
     transition: all 0.18s ease;
     white-space: nowrap;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pipe-label-short { display: none; }
+  @media (max-width: 520px) {
+    .pipe-toggle button { font-size: 10.5px; padding: 6px 6px; }
+    .pipe-label-full { display: none; }
+    .pipe-label-short { display: inline; }
   }
   .pipe-toggle button.active.clean {
     background: var(--emerald-dim);
@@ -1634,8 +1643,8 @@
           </div>
           <div class="pipe-body">
             <div class="pipe-toggle" role="group" aria-label="Simulation mode">
-              <button type="button" class="active clean" data-pipe-mode="clean">Clean Proof &rarr; SIGNED</button>
-              <button type="button" data-pipe-mode="blocked">sorry / Canary Bypass &rarr; BLOCKED</button>
+              <button type="button" class="active clean" data-pipe-mode="clean"><span class="pipe-label-full">Clean Proof &rarr; SIGNED</span><span class="pipe-label-short">Clean &rarr; SIGNED</span></button>
+              <button type="button" data-pipe-mode="blocked"><span class="pipe-label-full">sorry / Canary Bypass &rarr; BLOCKED</span><span class="pipe-label-short">Bypass &rarr; BLOCKED</span></button>
             </div>
 
             <div class="pipe-stages">
