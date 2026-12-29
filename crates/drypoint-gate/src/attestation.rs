@@ -66,6 +66,8 @@ pub struct LeanParanoidPayload {
     pub solution_blake3: String,
     pub challenge_blake3: Option<String>,
     pub canary_verified: bool,
+    pub theorems_checked: Vec<String>,
+    pub theorem_statements_blake3: String,
     pub axioms_observed: Vec<String>,
     pub kernels_passed: Vec<KernelKind>,
 }
@@ -304,9 +306,15 @@ pub fn sign_paranoid_attestation(
     artifact_digest_hex: &str,
 ) -> Result<SignedWitnessAttestation, DrypointError> {
     validate_hex_32(artifact_digest_hex)?;
+    validate_hex_32(&report.theorem_statements_blake3)?;
     if !report.passed || !report.canary_verified || report.verdicts.is_empty() {
         return Err(DrypointError::AttestationRejected(
             "cannot sign failed or unverified ParanoidReport".to_string(),
+        ));
+    }
+    if report.theorems_checked.is_empty() {
+        return Err(DrypointError::AttestationRejected(
+            "cannot sign ParanoidReport with empty theorems_checked".to_string(),
         ));
     }
     if !report.verdicts.iter().all(|v| v.passed) {
@@ -325,6 +333,8 @@ pub fn sign_paranoid_attestation(
         solution_blake3: report.solution_blake3.clone(),
         challenge_blake3: report.challenge_blake3.clone(),
         canary_verified: report.canary_verified,
+        theorems_checked: report.theorems_checked.clone(),
+        theorem_statements_blake3: report.theorem_statements_blake3.clone(),
         axioms_observed: report.axioms_union.clone(),
         kernels_passed: report.verdicts.iter().map(|v| v.kernel).collect(),
     };
@@ -361,6 +371,12 @@ pub fn verify_paranoid_attestation(
     validate_hex_32(&att.payload.artifact_digest_hex)?;
     validate_hex_32(&att.payload.comparator_blake3)?;
     validate_hex_32(&att.payload.solution_blake3)?;
+    validate_hex_32(&att.payload.theorem_statements_blake3)?;
+    if att.payload.theorems_checked.is_empty() {
+        return Err(DrypointError::AttestationRejected(
+            "attestation recorded empty theorems_checked".to_string(),
+        ));
+    }
     if let Some(ch) = &att.payload.challenge_blake3 {
         validate_hex_32(ch)?;
     }
@@ -405,6 +421,22 @@ pub fn verify_paranoid_attestation(
     let msg = canonical_attestation_message(&att.payload)?;
     vk.verify_strict(&msg, &sig)
         .map_err(|e| DrypointError::InvalidSignature(format!("Ed25519 verify failed: {e}")))?;
+    Ok(())
+}
+
+/// Fail-closed check ensuring every required theorem name is present in `theorems_checked`.
+pub fn check_expected_theorems(
+    theorems_checked: &[String],
+    expected_theorems: &[String],
+) -> Result<(), DrypointError> {
+    let checked: BTreeSet<&str> = theorems_checked.iter().map(String::as_str).collect();
+    for expected in expected_theorems {
+        if !checked.contains(expected.as_str()) {
+            return Err(DrypointError::AttestationRejected(format!(
+                "expected theorem '{expected}' missing from attestation theorems_checked: {theorems_checked:?}"
+            )));
+        }
+    }
     Ok(())
 }
 
@@ -608,6 +640,8 @@ mod tests {
             static_violations: Vec::new(),
             comparator_violations: Vec::new(),
             canary_verified: true,
+            theorems_checked: vec!["ok".to_string()],
+            theorem_statements_blake3: blake3_hex(b"{\"ok\":\"theorem ok : True\"}"),
             axioms_union: vec!["propext".to_string()],
             verdicts,
             passed: true,
@@ -630,6 +664,22 @@ mod tests {
         att.payload.canary_verified = true;
         att.payload.axioms_observed.push("sorryAx".to_string());
         assert!(verify_paranoid_attestation(&att, None, VerificationProfile::Paranoid).is_err());
+
+        att.payload.axioms_observed.pop();
+        att.payload.theorems_checked.push("injected".to_string());
+        assert!(verify_paranoid_attestation(&att, None, VerificationProfile::Paranoid).is_err());
+
+        att.payload.theorems_checked.pop();
+        att.payload.theorem_statements_blake3 = blake3_hex(b"tampered");
+        assert!(verify_paranoid_attestation(&att, None, VerificationProfile::Paranoid).is_err());
+
+        assert!(
+            check_expected_theorems(&["ok".to_string()], &["ok".to_string()]).is_ok()
+        );
+        assert!(
+            check_expected_theorems(&["ok".to_string()], &["candidate_commit_safe".to_string()])
+                .is_err()
+        );
     }
 
     #[test]

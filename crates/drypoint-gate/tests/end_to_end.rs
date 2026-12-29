@@ -169,6 +169,8 @@ exec "$@"
     let artifact = blake3_hex(b"bundle-payload");
 
     let dp_att = sign_paranoid_attestation("w-dp", &sk, &report, &artifact).unwrap();
+    assert_eq!(dp_att.payload.theorems_checked, vec!["ok".to_string()]);
+    assert_eq!(dp_att.payload.theorem_statements_blake3.len(), 64);
     verify_paranoid_attestation(
         &dp_att,
         Some(&dp_att.pubkey_hex),
@@ -176,10 +178,16 @@ exec "$@"
     )
     .unwrap();
 
-    let mut dp_tampered = dp_att;
+    let mut dp_tampered = dp_att.clone();
     dp_tampered.payload.artifact_digest_hex = blake3_hex(b"other");
     assert!(
         verify_paranoid_attestation(&dp_tampered, None, VerificationProfile::Paranoid).is_err()
+    );
+
+    let mut dp_tampered_thm = dp_att;
+    dp_tampered_thm.payload.theorem_statements_blake3 = "0".repeat(64);
+    assert!(
+        verify_paranoid_attestation(&dp_tampered_thm, None, VerificationProfile::Paranoid).is_err()
     );
 
     let durer_att = sign_durer_lean_attestation("w-durer", &sk, &report, &artifact).unwrap();
@@ -550,7 +558,7 @@ fn theorem_count_matches_readme_and_site() {
     );
     assert!(
         site.contains(&format!(
-            "name: 'MultiRoundEnvelope', cat: 'Envelopes', count: {multi_round_theorems},"
+            "\"name\": \"MultiRoundEnvelope\", \"cat\": \"Envelopes\", \"count\": {multi_round_theorems},"
         )),
         "site/index.html MultiRoundEnvelope count does not match {multi_round_theorems}"
     );
@@ -558,6 +566,14 @@ fn theorem_count_matches_readme_and_site() {
         "hybrid_warmstart_then_rlvr_cap",
         "hybrid_sft_plus_two_rlvr_cap",
         "sft_regime_exceeds_rlvr_kl_cap",
+        "expectation_nonneg",
+        "runningProduct_nonneg",
+        "supermartingale_expectation_le_one",
+        "optional_stopping_bounded",
+        "evalue_alarm_blocks_commit",
+        "unit_evalue_passes_gate",
+        "bet_factor_nonneg",
+        "reference_candidate_strict",
     ] {
         assert!(
             site.contains(thm),

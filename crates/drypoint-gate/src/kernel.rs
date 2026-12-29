@@ -91,9 +91,228 @@ pub struct ParanoidReport {
     pub static_violations: Vec<String>,
     pub comparator_violations: Vec<String>,
     pub canary_verified: bool,
+    pub theorems_checked: Vec<String>,
+    pub theorem_statements_blake3: String,
     pub axioms_union: Vec<String>,
     pub verdicts: Vec<KernelVerdict>,
     pub passed: bool,
+}
+
+fn strip_lean_comments(src: &str) -> String {
+    let bytes = src.as_bytes();
+    let mut out = String::with_capacity(src.len());
+    let mut i = 0;
+    let mut block_depth: usize = 0;
+    let mut in_string = false;
+    while i < bytes.len() {
+        let ch = src[i..].chars().next().unwrap();
+        if block_depth > 0 {
+            if src[i..].starts_with("/-") {
+                block_depth += 1;
+                i += 2;
+            } else if src[i..].starts_with("-/") {
+                block_depth -= 1;
+                i += 2;
+                if block_depth == 0 {
+                    out.push(' ');
+                }
+            } else {
+                if ch == '\n' {
+                    out.push('\n');
+                }
+                i += ch.len_utf8();
+            }
+            continue;
+        }
+        if in_string {
+            out.push(ch);
+            if ch == '\\' && i + 1 < bytes.len() {
+                let next = src[i + 1..].chars().next().unwrap();
+                out.push(next);
+                i += 1 + next.len_utf8();
+            } else {
+                if ch == '"' {
+                    in_string = false;
+                }
+                i += ch.len_utf8();
+            }
+            continue;
+        }
+        if src[i..].starts_with("--") {
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if src[i..].starts_with("/-") {
+            block_depth = 1;
+            i += 2;
+            continue;
+        }
+        if ch == '"' {
+            in_string = true;
+        }
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+fn is_lean_ident_char(ch: char) -> bool {
+    ch.is_alphanumeric() || matches!(ch, '_' | '.' | '\'')
+}
+
+fn normalize_ws(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn extract_theorem_declarations(solution_src: &str) -> BTreeMap<String, String> {
+    let cleaned = strip_lean_comments(solution_src);
+    let mut decls: BTreeMap<String, String> = BTreeMap::new();
+    let mut ns_stack: Vec<String> = Vec::new();
+    let bytes = cleaned.as_bytes();
+    let mut i = 0;
+
+    while i < cleaned.len() {
+        let line_start = i == 0 || bytes[i - 1] == b'\n';
+        let ch = cleaned[i..].chars().next().unwrap();
+        if line_start {
+            let line_end = cleaned[i..]
+                .find('\n')
+                .map(|off| i + off)
+                .unwrap_or(cleaned.len());
+            let trimmed = cleaned[i..line_end].trim();
+            if let Some(ns_rest) = trimmed.strip_prefix("namespace ") {
+                let ns_name: String = ns_rest
+                    .trim()
+                    .chars()
+                    .take_while(|c| is_lean_ident_char(*c))
+                    .collect();
+                if !ns_name.is_empty() {
+                    ns_stack.push(ns_name);
+                    i = (line_end + 1).min(cleaned.len());
+                    continue;
+                }
+            } else if trimmed == "end" || trimmed.starts_with("end ") {
+                let end_arg = trimmed.strip_prefix("end").unwrap().trim();
+                let end_name: String = end_arg
+                    .chars()
+                    .take_while(|c| is_lean_ident_char(*c))
+                    .collect();
+                if end_name.is_empty() {
+                    ns_stack.pop();
+                } else if let Some(pos) = ns_stack.iter().rposition(|n| n == &end_name) {
+                    ns_stack.truncate(pos);
+                }
+                i = (line_end + 1).min(cleaned.len());
+                continue;
+            }
+        }
+
+        let prev_ok = i == 0 || !is_lean_ident_char(cleaned[..i].chars().next_back().unwrap());
+        let kw = if prev_ok && cleaned[i..].starts_with("theorem") {
+            Some("theorem")
+        } else if prev_ok && cleaned[i..].starts_with("lemma") {
+            Some("lemma")
+        } else {
+            None
+        };
+
+        if let Some(keyword) = kw {
+            let after_kw = i + keyword.len();
+            if let Some(next_ch) = cleaned[after_kw..].chars().next()
+                && next_ch.is_whitespace()
+            {
+                let mut pos = after_kw;
+                while pos < cleaned.len() && cleaned[pos..].chars().next().unwrap().is_whitespace()
+                {
+                    pos += cleaned[pos..].chars().next().unwrap().len_utf8();
+                }
+                let name_start = pos;
+                while pos < cleaned.len()
+                    && is_lean_ident_char(cleaned[pos..].chars().next().unwrap())
+                {
+                    pos += cleaned[pos..].chars().next().unwrap().len_utf8();
+                }
+                let raw_name = &cleaned[name_start..pos];
+                if !raw_name.is_empty() {
+                    // Scan statement up to top-level `:=` or word `where` outside delimiters/strings.
+                    let mut depth: i32 = 0;
+                    let mut in_str = false;
+                    let mut stmt_end = cleaned.len();
+                    let mut scan = pos;
+                    while scan < cleaned.len() {
+                        let sc = cleaned[scan..].chars().next().unwrap();
+                        if in_str {
+                            if sc == '\\' && scan + 1 < cleaned.len() {
+                                let nx = cleaned[scan + 1..].chars().next().unwrap();
+                                scan += 1 + nx.len_utf8();
+                                continue;
+                            }
+                            if sc == '"' {
+                                in_str = false;
+                            }
+                            scan += sc.len_utf8();
+                            continue;
+                        }
+                        if sc == '"' {
+                            in_str = true;
+                            scan += 1;
+                            continue;
+                        }
+                        match sc {
+                            '(' | '[' | '{' => depth += 1,
+                            ')' | ']' | '}' => depth = (depth - 1).max(0),
+                            _ if depth == 0 && cleaned[scan..].starts_with(":=") => {
+                                stmt_end = scan;
+                                break;
+                            }
+                            _ if depth == 0 && cleaned[scan..].starts_with("where") => {
+                                let before_ok = scan == 0
+                                    || !is_lean_ident_char(
+                                        cleaned[..scan].chars().next_back().unwrap(),
+                                    );
+                                let after_w = scan + 5;
+                                let after_ok = after_w >= cleaned.len()
+                                    || !is_lean_ident_char(cleaned[after_w..].chars().next().unwrap());
+                                if before_ok && after_ok {
+                                    stmt_end = scan;
+                                    break;
+                                }
+                            }
+                            _ => {}
+                        }
+                        scan += sc.len_utf8();
+                    }
+                    let stmt = normalize_ws(&cleaned[i..stmt_end]);
+                    decls.entry(raw_name.to_string()).or_insert_with(|| stmt.clone());
+                    if !ns_stack.is_empty() {
+                        let full = format!("{}.{raw_name}", ns_stack.join("."));
+                        decls.entry(full).or_insert(stmt);
+                    }
+                    i = stmt_end.min(cleaned.len());
+                    continue;
+                }
+            }
+        }
+
+        i += ch.len_utf8();
+    }
+
+    decls
+}
+
+/// Compute a canonical BLAKE3 digest binding each checked theorem name to its normalized
+/// declaration statement extracted from `Solution.lean` (comment- and whitespace-normalized).
+pub fn extract_theorem_statements_blake3(solution_src: &str, theorems: &[String]) -> String {
+    let decls = extract_theorem_declarations(solution_src);
+    let mut binding: BTreeMap<String, Option<String>> = BTreeMap::new();
+    for thm in theorems {
+        let stmt = decls.get(thm).cloned();
+        binding.insert(thm.clone(), stmt);
+    }
+    let canonical = serde_json::to_string(&binding).expect("BTreeMap<String, Option<String>> serializes");
+    blake3_hex(canonical.as_bytes())
 }
 
 /// Parse `#print axioms <thm>` output from `lean`, including wrapped multi-line `[...]` lists,
@@ -929,11 +1148,19 @@ pub fn run_paranoid_verification(cfg: &ParanoidRunConfig) -> Result<ParanoidRepo
         }
     }
 
+    let mut theorems_checked: Vec<String> = Vec::new();
+    for thm in &cfg.theorems {
+        if !theorems_checked.iter().any(|t| t == thm) {
+            theorems_checked.push(thm.clone());
+        }
+    }
+    let theorem_statements_blake3 = extract_theorem_statements_blake3(&solution_src, &theorems_checked);
+
     let canary_verified = match &cfg.canary_theorem {
         Some(canary) => verdicts.iter().any(|v| {
             v.kernel == KernelKind::Lean4Official && v.axioms_observed.contains_key(canary)
         }),
-        None => true,
+        None => false,
     };
     let passed = verdicts.iter().all(|v| v.passed) && canary_verified;
 
@@ -947,6 +1174,8 @@ pub fn run_paranoid_verification(cfg: &ParanoidRunConfig) -> Result<ParanoidRepo
         static_violations: static_audit.violations,
         comparator_violations: comp_audit.violations,
         canary_verified,
+        theorems_checked,
+        theorem_statements_blake3,
         axioms_union: axioms_set.into_iter().collect(),
         verdicts,
         passed,
@@ -1248,6 +1477,105 @@ exec "$@"
         assert_eq!(
             report.verdicts.iter().map(|v| v.kernel).collect::<Vec<_>>(),
             VerificationProfile::Paranoid.required_kernels()
+        );
+    }
+
+    #[test]
+    fn missing_canary_marks_report_unverified_and_failed() {
+        let dir = tempfile::tempdir().unwrap();
+        let proj = dir.path().join("proj");
+        let bin_dir = dir.path().join("bins");
+        fs::create_dir_all(&proj).unwrap();
+        fs::create_dir_all(&bin_dir).unwrap();
+
+        let comp = proj.join("comparator.json");
+        fs::write(
+            &comp,
+            r#"{
+              "lean_version": "leanprover/lean4:v4.36.0",
+              "paranoid": true,
+              "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"],
+              "forbidden_axioms": ["sorryAx", "Lean.trustCompiler", "Lean.ofReduceBool", "Lean.ofReduceNat"],
+              "kernels": ["lean4_official", "nanoda", "lean4lean", "con-leche", "con-ron"]
+            }"#,
+        )
+        .unwrap();
+
+        let sol = proj.join("Solution.lean");
+        fs::write(
+            &sol,
+            "import Drypoint.Challenge\ntheorem ok : True := True.intro\n",
+        )
+        .unwrap();
+
+        let lake = write_exec_script(
+            &bin_dir,
+            "lake",
+            r#"
+if [ "$1" = "env" ] && [ "$2" = "printenv" ]; then
+  echo "LEAN_PATH=/tmp/base_lean"
+  echo "LEAN_SYSROOT=/tmp/sysroot"
+  echo "PATH=/usr/bin:/bin"
+  exit 0
+fi
+if [ "$1" = "env" ] && [ "$2" = "lean" ] && [ "$3" = "-o" ]; then
+  mkdir -p "$(dirname "$4")"
+  touch "$4"
+  exit 0
+fi
+if [ "$1" = "env" ] && [ "$2" = "lean" ]; then
+  echo "'ok' does not depend on any axioms"
+  exit 0
+fi
+shift
+exec "$@"
+"#,
+        );
+        let cfg = ParanoidRunConfig {
+            project_dir: proj,
+            comparator_path: comp,
+            solution_path: sol,
+            challenge_path: None,
+            challenge_module: "Drypoint.Challenge".to_string(),
+            solution_module: "Drypoint.Solution".to_string(),
+            theorems: vec!["ok".to_string()],
+            canary_theorem: None,
+            compare_challenge_holes: false,
+            enforce_landlock_pre_exec: false,
+            profile: VerificationProfile::Paranoid,
+            confinement: ConfinementMode::DevUnconfined,
+            audit_policy: AuditPolicy::default(),
+            binaries: KernelBinaryPaths {
+                lake: Some(lake),
+                lean4lean: Some(write_exec_script(&bin_dir, "lean4lean", "exit 0")),
+                con_leche: Some(write_exec_script(&bin_dir, "con-leche", "exit 0")),
+                con_ron: Some(write_exec_script(&bin_dir, "con-ron", "exit 0")),
+                nanoda: Some(write_exec_script(&bin_dir, "nanoda_bin", "exit 0")),
+                lean4export: Some(write_exec_script(&bin_dir, "lean4export", "echo '# export'")),
+                bwrap: None,
+            },
+        };
+
+        let report = run_paranoid_verification(&cfg).unwrap();
+        assert!(!report.canary_verified);
+        assert!(!report.passed);
+        assert_eq!(report.theorems_checked, vec!["ok".to_string()]);
+        assert_eq!(report.theorem_statements_blake3.len(), 64);
+    }
+
+    #[test]
+    fn theorem_statements_digest_binds_statement_and_ignores_comments() {
+        let thms = vec!["Drypoint.Solution.ok".to_string()];
+        let s1 = "namespace Drypoint.Solution\n-- comment\ntheorem ok : True := True.intro\nend Drypoint.Solution\n";
+        let s2 = "namespace Drypoint.Solution\n/- block comment theorem ok : False := by -/\ntheorem ok :   True   :=\n  True.intro\nend Drypoint.Solution\n";
+        let s3 = "namespace Drypoint.Solution\ntheorem ok : 1 + 1 = 2 := rfl\nend Drypoint.Solution\n";
+        assert_eq!(
+            extract_theorem_statements_blake3(s1, &thms),
+            extract_theorem_statements_blake3(s2, &thms)
+        );
+        assert_ne!(
+            extract_theorem_statements_blake3(s1, &thms),
+            extract_theorem_statements_blake3(s3, &thms)
         );
     }
 }

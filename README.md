@@ -58,7 +58,7 @@ Every stage fails closed: a single lexer violation, missing kernel binary, unver
 
 At large per-round KL budgets (`0.107584` nats), Pinsker alone allows a single round to drift past `0.205` in total variation (`amendment_budget_exceeds_pinsker_cap`). [`Drypoint.MultiRoundEnvelope`](Drypoint/MultiRoundEnvelope.lean) proves the exact triangle-inequality envelope `total_tv_le_measured_chain` and `measured_three_round_cap` (`3 * 0.068 = 0.204 <= 0.205`), while [`Drypoint.Challenge`](Drypoint/Challenge.lean) binds per-round TV, total TV, anchor count (`>= 512`), and 64-char BLAKE3 digests into `SafeMeasuredTVCommit` alongside the mandatory anti-vacuity theorem `specification_rejects_bad_tv_canary`.
 
-In Rust, `MeasuredTVEnvelopeCert::for_regime` exposes `DriftRegime` presets (`rlvr`, `sft`, and `hybrid`) pinned verbatim against `durer`'s `fixtures/durer_regime_presets.json`.
+In Rust, `MeasuredTVEnvelopeCert::for_regime` exposes `DriftRegime` presets (`rlvr`, `sft`, and `hybrid`) pinned verbatim against `durer/train/gate.py` (`REGIME_DRIFT_CAPS`, lines 31-50).
 
 ---
 
@@ -187,14 +187,14 @@ Pin `drypoint` in `lakefile.toml`:
 [[require]]
 name = "drypoint"
 git = "https://github.com/david-engelmann/drypoint.git"
-rev = "v0.3.1"
+rev = "v0.4.0"
 ```
 
 And in `Cargo.toml`:
 
 ```toml
 [dependencies]
-drypoint-gate = "0.3"
+drypoint-gate = "0.4"
 ```
 
 ## Open-Weight RSI Ecosystem
@@ -204,7 +204,7 @@ drypoint-gate = "0.3"
 | [`hardground`](https://github.com/david-engelmann/hardground) | `v1.1.0` | Verifiable task bundles, 8-world SQL vacuity filtering, grader fuzzing, DSSE attestations | — |
 | [`durer`](https://github.com/david-engelmann/durer) | `v1.0.0` | Four-ring gated compounding RL &amp; Ring-0 Merkle commit daemon | [durer.online](https://durer.online/) |
 | [`schlieren`](https://github.com/david-engelmann/schlieren) | `v0.5.1` | Zero-copy weight diffs, factorized LoRA interference, TV vs. Pinsker cards | [schlieren.durer.online](https://schlieren.durer.online/) |
-| **`drypoint`** | `v0.3.1` | Standalone Lean `4.36.0` theorem library &amp; 5-kernel paranoid verifier | [Drypoint Studio](https://drypoint.durer.online/) |
+| **`drypoint`** | `v0.4.0` | Standalone Lean `4.36.0` theorem library &amp; 5-kernel paranoid verifier | [Drypoint Studio](https://drypoint.durer.online/) |
 | [`trialproof`](https://github.com/david-engelmann/trialproof) | `v0.1.0` (`suite-v1`) | Open-weight malleability benchmark &amp; CN/US/EU 23-model leaderboard | [Leaderboard](https://trialproof.dev/) |
 
 ## Contributing & Security

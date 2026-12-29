@@ -10,7 +10,8 @@ use drypoint_gate::{
     MeasuredTVCertificateMetrics, MeasuredTVEnvelopeCert, OpenAiCompatProver, ParanoidRunConfig,
     SignedWitnessAttestation, SolutionGenOptions, SubprocessLeanEnv, SubprocessPantographEnv,
     VerificationProfile, apply_landlock_ruleset, audit_comparator_config, audit_lean_directory,
-    audit_lean_source, compute_artifact_digest, compute_canonical_dir_digest,
+    audit_lean_source, check_expected_theorems, compute_artifact_digest,
+    compute_canonical_dir_digest,
     generate_ed25519_signing_key, generate_measured_tv_solution_lean, generate_solution_lean,
     load_ed25519_signing_key, query_kernel_landlock_abi, reject_best_effort, render_audit_sarif,
     run_paranoid_verification, run_preflight_eacces_canary, save_ed25519_signing_key,
@@ -170,6 +171,9 @@ enum Commands {
         /// Pin the expected Solution.lean BLAKE3 digest (64-char hex).
         #[arg(long)]
         expected_solution_digest: Option<String>,
+        /// Require each named theorem to appear in payload.theorems_checked (repeatable).
+        #[arg(long = "expected-theorem")]
+        expected_theorems: Vec<String>,
         #[arg(long, value_enum, default_value_t = ProfileArg::Paranoid)]
         profile: ProfileArg,
     },
@@ -523,6 +527,11 @@ fn run(cli: Cli) -> Result<(), DrypointError> {
                     "--format durer-v1 requires --sign-key".to_string(),
                 ));
             }
+            if (sign_key.is_some() || out_attestation.is_some()) && canary_theorem.is_none() {
+                return Err(DrypointError::AttestationRejected(
+                    "refusing to sign or write attestation without --canary-theorem".to_string(),
+                ));
+            }
             let profile = if official_only {
                 VerificationProfile::OfficialOnly
             } else {
@@ -552,6 +561,14 @@ fn run(cli: Cli) -> Result<(), DrypointError> {
             };
 
             let report = run_paranoid_verification(&cfg)?;
+            if (sign_key.is_some() || out_attestation.is_some())
+                && (!report.canary_verified || !report.passed)
+            {
+                return Err(DrypointError::AttestationRejected(
+                    "refusing to sign or write attestation: canary_verified=false or check failed"
+                        .to_string(),
+                ));
+            }
             if let Some(key_path) = sign_key {
                 let sk = load_ed25519_signing_key(&key_path)?;
                 let digest = if let Some(art_path) = &artifact_path {
@@ -589,6 +606,12 @@ fn run(cli: Cli) -> Result<(), DrypointError> {
                 }
             } else {
                 println!("{}", serde_json::to_string_pretty(&report)?);
+                if !report.passed || !report.canary_verified {
+                    return Err(DrypointError::AttestationRejected(
+                        "verification did not pass or anti-vacuity canary was not verified"
+                            .to_string(),
+                    ));
+                }
             }
         }
         Commands::VerifyAttestation {
@@ -596,6 +619,7 @@ fn run(cli: Cli) -> Result<(), DrypointError> {
             pubkey_hex,
             expected_artifact_digest,
             expected_solution_digest,
+            expected_theorems,
             profile,
         } => {
             let raw = fs::read_to_string(&file)?;
@@ -611,6 +635,11 @@ fn run(cli: Cli) -> Result<(), DrypointError> {
                 if let Some(exp) = &expected_solution_digest {
                     check_pinned_digest("solution", exp, &att.solution_blake3_hex)?;
                 }
+                if !expected_theorems.is_empty() {
+                    return Err(DrypointError::AttestationRejected(format!(
+                        "durer-lean-paranoid-v1 attestation does not carry theorems_checked; cannot verify --expected-theorem {expected_theorems:?}"
+                    )));
+                }
                 println!(
                     "{}",
                     serde_json::to_string_pretty(&serde_json::json!({
@@ -624,11 +653,19 @@ fn run(cli: Cli) -> Result<(), DrypointError> {
             } else {
                 let att: SignedWitnessAttestation = serde_json::from_str(&raw)?;
                 verify_paranoid_attestation(&att, pubkey_hex.as_deref(), profile.into())?;
+                if !att.payload.canary_verified {
+                    return Err(DrypointError::AttestationRejected(
+                        "anti-vacuity canary was not verified".to_string(),
+                    ));
+                }
                 if let Some(exp) = &expected_artifact_digest {
                     check_pinned_digest("artifact", exp, &att.payload.artifact_digest_hex)?;
                 }
                 if let Some(exp) = &expected_solution_digest {
                     check_pinned_digest("solution", exp, &att.payload.solution_blake3)?;
+                }
+                if !expected_theorems.is_empty() {
+                    check_expected_theorems(&att.payload.theorems_checked, &expected_theorems)?;
                 }
                 println!(
                     "{}",
@@ -637,6 +674,8 @@ fn run(cli: Cli) -> Result<(), DrypointError> {
                         "schema": att.payload.schema,
                         "witness_id": att.payload.witness_id,
                         "pubkey_hex": att.pubkey_hex,
+                        "theorems_checked": att.payload.theorems_checked,
+                        "theorem_statements_blake3": att.payload.theorem_statements_blake3,
                         "kernels_passed": att.payload.kernels_passed,
                     }))?
                 );
@@ -937,5 +976,131 @@ mod tests {
 
         assert!(check_pinned_digest("artifact", &"a".repeat(64), &"b".repeat(64)).is_err());
         check_pinned_digest("artifact", &"a".repeat(64), &"A".repeat(64)).unwrap();
+    }
+
+    #[test]
+    fn issue_3_reproducer_refuses_unsigned_canary_and_mismatched_expected_theorem() {
+        let dir = tempfile::tempdir().unwrap();
+        let sol = dir.path().join("Solution.lean");
+        let key = dir.path().join("witness.key");
+        let att_path = dir.path().join("att.json");
+        fs::write(
+            &sol,
+            "import Drypoint.Challenge\ntheorem ok : True := True.intro\n",
+        )
+        .unwrap();
+        let sk = generate_ed25519_signing_key().unwrap();
+        save_ed25519_signing_key(&key, &sk).unwrap();
+
+        // 1. Signing without --canary-theorem MUST be refused.
+        let sign_no_canary = Cli::try_parse_from([
+            "drypoint",
+            "check",
+            "--project",
+            dir.path().to_str().unwrap(),
+            "--comparator",
+            "comparator.json",
+            "--solution",
+            sol.to_str().unwrap(),
+            "--theorem",
+            "ok",
+            "--dev-allow-unconfined",
+            "--sign-key",
+            key.to_str().unwrap(),
+            "--out-attestation",
+            att_path.to_str().unwrap(),
+        ])
+        .unwrap();
+        assert!(matches!(
+            run(sign_no_canary),
+            Err(DrypointError::AttestationRejected(_))
+        ));
+        assert!(!att_path.exists());
+
+        // 2. Writing --out-attestation without --canary-theorem MUST be refused.
+        let out_no_canary = Cli::try_parse_from([
+            "drypoint",
+            "check",
+            "--project",
+            dir.path().to_str().unwrap(),
+            "--comparator",
+            "comparator.json",
+            "--solution",
+            sol.to_str().unwrap(),
+            "--theorem",
+            "ok",
+            "--dev-allow-unconfined",
+            "--out-attestation",
+            att_path.to_str().unwrap(),
+        ])
+        .unwrap();
+        assert!(matches!(
+            run(out_no_canary),
+            Err(DrypointError::AttestationRejected(_))
+        ));
+
+        // 3. Verifying an `ok` attestation with `--expected-theorem candidate_commit_safe` MUST be refused.
+        let report = drypoint_gate::ParanoidReport {
+            lean_version: "leanprover/lean4:v4.36.0".to_string(),
+            profile: VerificationProfile::Paranoid,
+            confinement: ConfinementMode::DevUnconfined,
+            comparator_blake3: drypoint_gate::blake3_hex(b"comp"),
+            solution_blake3: drypoint_gate::blake3_hex(fs::read(&sol).unwrap().as_slice()),
+            challenge_blake3: None,
+            static_violations: Vec::new(),
+            comparator_violations: Vec::new(),
+            canary_verified: true,
+            theorems_checked: vec!["ok".to_string()],
+            theorem_statements_blake3: drypoint_gate::extract_theorem_statements_blake3(
+                &fs::read_to_string(&sol).unwrap(),
+                &["ok".to_string()],
+            ),
+            axioms_union: Vec::new(),
+            verdicts: VerificationProfile::Paranoid
+                .required_kernels()
+                .into_iter()
+                .map(|k| drypoint_gate::KernelVerdict {
+                    kernel: k,
+                    passed: true,
+                    elapsed_ms: 1,
+                    axioms_observed: std::collections::BTreeMap::new(),
+                    detail: "ok".to_string(),
+                })
+                .collect(),
+            passed: true,
+        };
+        let att = sign_paranoid_attestation(
+            "witness-1",
+            &sk,
+            &report,
+            &report.solution_blake3,
+        )
+        .unwrap();
+        write_pretty_file(&att_path, &att).unwrap();
+
+        let verify_wrong = Cli::try_parse_from([
+            "drypoint",
+            "verify-attestation",
+            "--file",
+            att_path.to_str().unwrap(),
+            "--expected-theorem",
+            "candidate_commit_safe",
+        ])
+        .unwrap();
+        assert!(matches!(
+            run(verify_wrong),
+            Err(DrypointError::AttestationRejected(_))
+        ));
+
+        let verify_ok = Cli::try_parse_from([
+            "drypoint",
+            "verify-attestation",
+            "--file",
+            att_path.to_str().unwrap(),
+            "--expected-theorem",
+            "ok",
+        ])
+        .unwrap();
+        run(verify_ok).unwrap();
     }
 }

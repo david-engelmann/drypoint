@@ -411,7 +411,7 @@
       </div>
     </div>
     <div class="pills">
-      <span class="pill copper">v0.3.1</span>
+      <span class="pill copper">v0.4.0</span>
       <span class="pill blue">Lean 4.36.0 + Mathlib</span>
       <span class="pill green">16 Modules · 87 Theorems</span>
       <span class="pill amber">5-Kernel Paranoid</span>
@@ -508,7 +508,7 @@
   <section id="tab-replay" class="panel">
     <div class="card">
       <h2>5-Kernel Paranoid Replay &amp; Wire Attestation Inspector (<code>drypoint check --paranoid</code>)</h2>
-      <p class="sub">Toggle any independent Lean 4.36.0 kernel, the anti-vacuity negative canary, or inject a forbidden axiom to verify fail-closed unanimity across both <code>drypoint-lean-paranoid-v1</code> and Durer <code>v1.0</code> <code>durer-lean-paranoid-v1</code> wire schemas.</p>
+      <p class="sub">Toggle any independent Lean 4.36.0 kernel, the anti-vacuity negative canary, or inject a forbidden axiom to verify fail-closed unanimity across <code>drypoint-lean-paranoid-v1</code> and Studio demo envelopes (<code>drypoint-studio-demo-v1</code>).</p>
       <div class="grid-asymm">
         <div>
           <div style="font-family:var(--mono);font-size:11px;letter-spacing:0.8px;color:var(--copper);margin-bottom:8px;font-weight:700;">INDEPENDENT LEAN 4.36.0 KERNELS (5/5 REQUIRED)</div>
@@ -526,7 +526,10 @@
             <span style="font-family:var(--mono);font-size:11px;color:var(--ink2);display:block;margin-bottom:6px;">ATTESTATION WIRE FORMAT</span>
             <div class="fmt-toggle">
               <button class="active" data-fmt="drypoint">drypoint-lean-paranoid-v1</button>
-              <button data-fmt="durer">durer-lean-paranoid-v1 (--format durer-v1)</button>
+              <button data-fmt="durer">drypoint-studio-demo-v1 (demo envelope)</button>
+            </div>
+            <div style="margin-top:8px;padding:8px 10px;border:1px solid rgba(227,179,65,.45);background:rgba(227,179,65,.08);border-radius:7px;font-size:11.5px;color:var(--ink2);line-height:1.4;">
+              <strong style="color:var(--amber);">DEMO ONLY:</strong> Browser-signed Studio envelopes use schema <code>drypoint-studio-demo-v1</code> (never <code>durer-lean-paranoid-v1</code>) and are rejected by production <code>durer</code> verifiers.
             </div>
             <div class="action-row" style="margin-top:4px;margin-bottom:0;">
               <button class="copy-btn" id="btn-regen-key">Regenerate Keypair</button>
@@ -571,12 +574,12 @@
   <section id="tab-verify" class="panel">
     <div class="card">
       <h2>Offline Ed25519 &amp; BLAKE3 Attestation Verifier (<code>drypoint verify-attestation</code>)</h2>
-      <p class="sub">Drop or paste any real <code>drypoint-lean-paranoid-v1</code> or Durer <code>v1.0</code> <code>durer-lean-paranoid-v1</code> JSON attestation to verify schema, hex digests, 3-axiom allowlist, required kernels, negative canary, optional pinned public key, and exact WebCrypto Ed25519 signature — zero bytes leave your browser.</p>
+      <p class="sub">Drop or paste any real <code>drypoint-lean-paranoid-v1</code>, Durer <code>v1.0</code> <code>durer-lean-paranoid-v1</code>, or Studio <code>drypoint-studio-demo-v1</code> JSON attestation to verify schema, hex digests, 3-axiom allowlist, required kernels, negative canary, optional pinned public key, and exact WebCrypto Ed25519 signature — zero bytes leave your browser.</p>
       <div class="grid-asymm">
         <div>
           <div class="preset-row">
             <button class="preset-btn clean" id="sample-dp-valid">Sign &amp; Load Drypoint v1</button>
-            <button class="preset-btn clean" id="sample-durer-valid">Sign &amp; Load Durer v1</button>
+            <button class="preset-btn clean" id="sample-durer-valid">Sign &amp; Load Studio Demo Envelope</button>
             <button class="preset-btn attack" id="sample-tamper">Tamper Signature</button>
           </div>
           <div class="drop-zone" id="verify-drop">
@@ -584,7 +587,7 @@
             <label class="copy-btn" for="verify-file-input" style="cursor:pointer;">Choose File</label>
             <input type="file" id="verify-file-input" accept=".json,application/json" />
           </div>
-          <textarea id="verify-input" spellcheck="false" placeholder='Paste drypoint-lean-paranoid-v1 or durer-lean-paranoid-v1 JSON here...'></textarea>
+          <textarea id="verify-input" spellcheck="false" placeholder='Paste drypoint-lean-paranoid-v1, durer-lean-paranoid-v1, or drypoint-studio-demo-v1 JSON here...'></textarea>
           <label class="field-label" for="verify-pubkey">OPTIONAL PINNED ED25519 PUBLIC KEY (64-char hex)</label>
           <input type="text" id="verify-pubkey" spellcheck="false" placeholder="Leave blank to verify against embedded pubkey, or paste expected hex..." />
           <div style="margin-top:10px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
@@ -611,14 +614,14 @@
   </section>
 
   <footer class="site-foot">
-    <div><strong>drypoint</strong> v0.3.1 &mdash; Apache License 2.0 &middot; Pure client-side demo, zero network requests.</div>
+    <div><strong>drypoint</strong> v0.4.0 &mdash; Apache License 2.0 &middot; Pure client-side demo, zero network requests.</div>
     <div>
       <a href="https://durer.online/">durer</a> &middot;
       <a href="https://trialproof.dev/">trialproof</a> &middot;
       <a href="https://schlieren.durer.online/">schlieren</a> &middot;
       <a href="https://github.com/david-engelmann/hardground">hardground</a> &middot;
       <a href="https://github.com/david-engelmann/drypoint">GitHub</a> &middot;
-      <a href="https://github.com/david-engelmann/drypoint/releases/tag/v0.3.1">Release Notes</a> &middot;
+      <a href="https://github.com/david-engelmann/drypoint/releases/tag/v0.4.0">Release Notes</a> &middot;
       <a href="https://crates.io/crates/drypoint-gate">crates.io</a> &middot;
       <a href="https://docs.rs/drypoint-gate">docs.rs</a>
     </div>
@@ -1172,6 +1175,8 @@ function canonicalDrypointMessageBytes(payload) {
     solution_blake3: payload.solution_blake3,
     challenge_blake3: payload.challenge_blake3,
     canary_verified: payload.canary_verified,
+    theorems_checked: payload.theorems_checked,
+    theorem_statements_blake3: payload.theorem_statements_blake3,
     axioms_observed: payload.axioms_observed,
     kernels_passed: payload.kernels_passed
   };
@@ -1194,9 +1199,13 @@ function canonicalDurerMessageInfo(att) {
   };
   const jsonText = JSON.stringify(sorted);
   const digest = blake3Hash(jsonText);
+  const prefix = att.schema === 'drypoint-studio-demo-v1'
+    ? 'drypoint-studio-demo-v1:'
+    : 'durer-lean-paranoid-v1:';
   return {
     digest,
-    bytes: new TextEncoder().encode('durer-lean-paranoid-v1:' + digest)
+    prefix,
+    bytes: new TextEncoder().encode(prefix + digest)
   };
 }
 
@@ -1254,7 +1263,8 @@ async function buildSignedAttestation(fmt, passedKernels, canaryOk, hasSorry) {
   const art = blake3Hash('drypoint-studio-sample-artifact');
   const sol = blake3Hash('import Drypoint.Challenge\ntheorem ok : True := True.intro\n');
   const comp = blake3Hash('drypoint-studio-comparator-paranoid-v1');
-  const chal = blake3Hash('drypoint-studio-challenge-v0.3.1');
+  const chal = blake3Hash('drypoint-studio-challenge-v0.4.0');
+  const stmtDigest = blake3Hash(JSON.stringify({ ok: 'theorem ok : True' }));
   const pk = studioPubkeyHex || '0'.repeat(64);
 
   if (fmt === 'drypoint') {
@@ -1268,6 +1278,8 @@ async function buildSignedAttestation(fmt, passedKernels, canaryOk, hasSorry) {
       solution_blake3: sol,
       challenge_blake3: chal,
       canary_verified: canaryOk,
+      theorems_checked: ['ok'],
+      theorem_statements_blake3: stmtDigest,
       axioms_observed: axioms,
       kernels_passed: passedKernels.map(k => k.id)
     };
@@ -1286,7 +1298,7 @@ async function buildSignedAttestation(fmt, passedKernels, canaryOk, hasSorry) {
     };
   } else {
     const att = {
-      schema: 'durer-lean-paranoid-v1',
+      schema: 'drypoint-studio-demo-v1',
       verifier_id: 'drypoint-studio-witness',
       verifier_pubkey_hex: pk,
       lean_toolchain: 'leanprover/lean4:v4.36.0',
@@ -1306,7 +1318,7 @@ async function buildSignedAttestation(fmt, passedKernels, canaryOk, hasSorry) {
       att.signature_hex = '<UNAVAILABLE: browser lacks WebCrypto Ed25519>';
     }
     return {
-      sep: `Domain sep: b"durer-lean-paranoid-v1:" || blake3_hex(sorted_json) [${info.digest.slice(0, 16)}...]`,
+      sep: `Demo envelope (rejected by production durer) · Domain sep: b"drypoint-studio-demo-v1:" || blake3_hex(sorted_json) [${info.digest.slice(0, 16)}...]`,
       obj: att,
       allPass, axioms, pk
     };
@@ -1415,11 +1427,12 @@ async function runVerifyAttestation() {
 
   const reqKernels = verifyProfile === 'paranoid' ? PARANOID_DRYPOINT_KERNELS : ['lean4_official'];
   const isDurer = obj && typeof obj === 'object' && obj.schema === 'durer-lean-paranoid-v1';
+  const isStudioDemo = obj && typeof obj === 'object' && obj.schema === 'drypoint-studio-demo-v1';
   const isDrypoint = obj && typeof obj === 'object' && obj.payload && obj.payload.schema === 'drypoint-lean-paranoid-v1';
 
-  if (!isDurer && !isDrypoint) {
+  if (!isDurer && !isStudioDemo && !isDrypoint) {
     setVerifyResult(false, 'REJECTED — Unknown attestation schema',
-      'Expected drypoint-lean-paranoid-v1 or durer-lean-paranoid-v1.', 'FAIL', 'unknown',
+      'Expected drypoint-lean-paranoid-v1, durer-lean-paranoid-v1, or drypoint-studio-demo-v1.', 'FAIL', 'unknown',
       [['Known schema', false, 'unrecognized']], 'N/A');
     return;
   }
@@ -1434,12 +1447,17 @@ async function runVerifyAttestation() {
     const innerOk = exactKeys(p, [
       'schema', 'witness_id', 'role', 'lean_version', 'artifact_digest_hex',
       'comparator_blake3', 'solution_blake3', 'challenge_blake3',
-      'canary_verified', 'axioms_observed', 'kernels_passed'
+      'canary_verified', 'theorems_checked', 'theorem_statements_blake3',
+      'axioms_observed', 'kernels_passed'
     ]);
     checks.push(['Strict schema keys', outerOk && innerOk, outerOk && innerOk ? 'exact' : 'mismatch']);
     const digestsOk = isStrictHex32(p.artifact_digest_hex) && isStrictHex32(p.comparator_blake3)
-      && isStrictHex32(p.solution_blake3) && (p.challenge_blake3 === null || isStrictHex32(p.challenge_blake3));
+      && isStrictHex32(p.solution_blake3) && isStrictHex32(p.theorem_statements_blake3)
+      && (p.challenge_blake3 === null || isStrictHex32(p.challenge_blake3));
     checks.push(['BLAKE3 digests (64 hex)', digestsOk, digestsOk ? 'valid' : 'invalid']);
+    const thmsOk = Array.isArray(p.theorems_checked) && p.theorems_checked.length > 0
+      && p.theorems_checked.every(t => typeof t === 'string' && t.length > 0);
+    checks.push(['theorems_checked non-empty', thmsOk, thmsOk ? `${p.theorems_checked.length} bound` : 'missing']);
     const canaryOk = p.canary_verified === true;
     checks.push(['Anti-vacuity canary', canaryOk, canaryOk ? 'verified' : 'failed']);
     const axArr = Array.isArray(p.axioms_observed) ? p.axioms_observed : [];
@@ -1453,7 +1471,7 @@ async function runVerifyAttestation() {
     msgBytes = canonicalDrypointMessageBytes(p);
     digestInfo = `Signed message: DRYPOINT-WITNESS-V1\\0 || payload (${msgBytes.length} bytes) · BLAKE3=${blake3Hash(msgBytes)}`;
   } else {
-    schemaLabel = 'durer-lean-paranoid-v1';
+    schemaLabel = isStudioDemo ? 'drypoint-studio-demo-v1 (DEMO)' : 'durer-lean-paranoid-v1';
     const keysOk = exactKeys(obj, [
       'schema', 'verifier_id', 'verifier_pubkey_hex', 'lean_toolchain',
       'artifact_digest_hex', 'solution_blake3_hex', 'kernels_passed',
@@ -1476,7 +1494,7 @@ async function runVerifyAttestation() {
     sigHex = obj.signature_hex;
     const info = canonicalDurerMessageInfo(obj);
     msgBytes = info.bytes;
-    digestInfo = `Signed message: durer-lean-paranoid-v1:${info.digest}`;
+    digestInfo = `${isStudioDemo ? 'DEMO ONLY (rejected by production durer) · ' : ''}Signed message: ${info.prefix}${info.digest}`;
   }
 
   const pkFormatOk = isStrictHex32(pkHex);
@@ -1573,24 +1591,26 @@ document.getElementById('verify-file-input').addEventListener('change', async e 
 });
 
 // ---------- Tab 4: 16-Module Theorem Explorer ----------
+// BEGIN:GENERATED_MODULES
 const MODULES = [
-  { name: 'Challenge', cat: 'Envelopes', count: 5, desc: 'Rational CommitEnvelope, SafeWeightCommit, StrictLogitEnvelope, MeasuredTVEnvelope, and anti-vacuity negative canaries.', thms: ['reference_candidate_safe', 'specification_rejects_bad_canary', 'reference_measured_tv_safe', 'specification_rejects_bad_tv_canary'] },
-  { name: 'MultiRoundEnvelope', cat: 'Envelopes', count: 12, desc: 'Pinsker per-round TV bound, linear multi-round drift envelope, measured-TV chain cap (3 × 0.068 ≤ 0.205), Amendment 1 breach proof, and regime-scoped hybrid/SFT caps.', thms: ['round_tv_le', 'multi_round_tv_envelope', 'total_tv_le_measured_chain', 'measured_three_round_cap', 'amendment_budget_exceeds_pinsker_cap', 'hybrid_warmstart_then_rlvr_cap', 'hybrid_sft_plus_two_rlvr_cap', 'sft_regime_exceeds_rlvr_kl_cap'] },
-  { name: 'ModularLipschitz', cat: 'Envelopes', count: 4, desc: 'Geometric step-budget decay bounded by asymptotic logit ceiling (0.082) and KL ceiling (0.003362).', thms: ['finite_step_le_asymptotic', 'default_asymptotic_logit_bound', 'default_asymptotic_kl_bound'] },
-  { name: 'MultiLayerLipschitz', cat: 'Envelopes', count: 4, desc: 'Residual chain Lipschitz composition ∏(1 + α_l L_l) and paired promotion/retention gates.', thms: ['residual_product_ge_one', 'equal_models_never_promoted', 'retention_regression_blocks_promotion'] },
-  { name: 'NullSpaceFP32', cat: 'Geometry', count: 4, desc: 'Exact rational Binary32 (2⁻²⁴) vs BF16 (2⁻⁸) Higham inner-product rounding separation.', thms: ['unitRoundoff32_pos', 'fp32_within_null_eps', 'bf16_violates_null_eps', 'gammaFactor32_pos'] },
-  { name: 'CoDeLoRA', cat: 'Geometry', count: 7, desc: 'Orthogonal subspace Pythagorean accumulation and harmonic Frobenius drift bounds.', thms: ['pythagorean_orthogonal', 'harmonic_accumulation_bounded', 'unprojected_positive_overlap_exceeds_orthogonal'] },
-  { name: 'MuonOGD', cat: 'Geometry', count: 4, desc: 'Primal-dual subspace orthogonality and weak duality for spectral RMS steps.', thms: ['dual_term_vanishes_on_orthogonal', 'muon_ogd_weak_duality', 'spectral_rms_step_pos'] },
-  { name: 'StiefelLanding', cat: 'Geometry', count: 5, desc: 'Q-linear Stiefel landing contraction (γ = 1/3) and orthogonality defect reduction.', thms: ['landing_fixed_point', 'landing_contraction_above_one', 'landing_strictly_reduces_defect'] },
-  { name: 'TinyLoRASubspace', cat: 'Geometry', count: 4, desc: 'Low-rank subspace linear scaling and Cauchy-Schwarz entry bounds.', thms: ['tinylora_zero_v', 'tinylora_scale', 'tinylora_cauchy_schwarz'] },
-  { name: 'TorchSSA', cat: 'Geometry', count: 4, desc: 'Pure-Lean SSA tensor graph lowering to residual Lipschitz chains and cumulative FP32 residuals.', thms: ['ssa_lowered_lip_ge_one', 'ssa_cons_compose', 'cumulative_null_residual_le'] },
-  { name: 'AnytimeEValue', cat: 'Safety', count: 12, desc: 'Finite-horizon optional stopping, Ville inequality, sequential e-value gate, and mixture-betting product martingales.', thms: ['markov_evalue_bound', 'ville_finite_horizon', 'single_step_supermartingale', 'convex_mixture_evalue_le_one', 'eproduct_nonneg'] },
-  { name: 'FastPathKL', cat: 'Safety', count: 4, desc: 'Quadratic softmax logit-shift KL bound and exact lossless speculative rejection sampling identity.', thms: ['softmax_shift_monotone', 'lossless_rejection_sampling_exact'] },
-  { name: 'PVGStackelberg', cat: 'Safety', count: 3, desc: 'Prover-Verifier Game completeness/soundness equivalence to Stackelberg equilibrium.', thms: ['stackelberg_sound_complete_iff_equilibrium', 'sneaky_exploit_refutes_soundness'] },
-  { name: 'MechanisticSafety', cat: 'Safety', count: 5, desc: 'Reparameterization-invariant Fisher-Rao IGS, Delta-Crosscoder unit interval bound, and CPR monotonicity.', thms: ['igs_nonneg', 'igs_reparam_invariant', 'delta_norm_in_unit_interval', 'cpr_preservation_monotone'] },
-  { name: 'OffPolicyMasking', cat: 'Safety', count: 5, desc: 'Batch-32 speculation shutoff, DAPO clipped IS ratio bounds, and stale sequence KL masking.', thms: ['batch_concurrency_shutoff', 'clipped_is_ratio_bounded', 'off_policy_mask_zeros_stale', 'clipped_dapo_positive'] },
-  { name: 'SleepConsolidation', cat: 'Safety', count: 5, desc: 'Quadratic IPO loss, sleep reset cycle budget, deflation monotonicity, and episodic-vs-parametric memory routing.', thms: ['ipo_loss_nonneg', 'sleep_reset_restores_cycle_budget', 'deflation_ratio_monotone', 'episodic_never_baked_parametrically'] }
+  {"name": "Challenge", "cat": "Envelopes", "count": 5, "desc": "Rational CommitEnvelope, SafeWeightCommit, StrictLogitEnvelope, MeasuredTVEnvelope, and anti-vacuity negative canaries.", "thms": ["reference_candidate_safe", "reference_candidate_strict", "specification_rejects_bad_canary", "reference_measured_tv_safe", "specification_rejects_bad_tv_canary"], "sigs": {"reference_candidate_safe": ": SafeWeightCommit DefaultEnvelope ReferenceCandidate", "reference_candidate_strict": ": StrictLogitEnvelope DefaultEnvelope ReferenceCandidate", "specification_rejects_bad_canary": ": \u00ac SafeWeightCommit DefaultEnvelope BadCanaryCandidate", "reference_measured_tv_safe": ": SafeMeasuredTVCommit DefaultMeasuredTVEnvelope ReferenceMeasuredTVCandidate", "specification_rejects_bad_tv_canary": ": \u00ac SafeMeasuredTVCommit DefaultMeasuredTVEnvelope BadMeasuredTVCanary"}},
+  {"name": "MultiRoundEnvelope", "cat": "Envelopes", "count": 12, "desc": "Pinsker per-round TV bound, linear multi-round drift envelope, measured-TV chain cap (3 x 0.068 <= 0.205), Amendment 1 breach proof, and regime-scoped hybrid/SFT caps.", "thms": ["round_tv_le", "sum_range_le", "multi_round_tv_envelope", "default_budget_rho", "default_total_drift_cap", "total_tv_le_measured_chain", "measured_total_drift_cap", "measured_three_round_cap", "amendment_budget_exceeds_pinsker_cap", "hybrid_warmstart_then_rlvr_cap", "hybrid_sft_plus_two_rlvr_cap", "sft_regime_exceeds_rlvr_kl_cap"], "sigs": {"round_tv_le": "{tv kl budget \u03c1 : \u211d} (h\u03c1 : 0 \u2264 \u03c1) (hb : budget / 2 \u2264 \u03c1 ^ 2) (hp : PinskerRound tv kl) (hk : kl \u2264 budget) : tv \u2264 \u03c1", "sum_range_le": "(f : \u2115 \u2192 \u211d) (c : \u211d) : \u2200 n : \u2115, (\u2200 r, r < n \u2192 f r \u2264 c) \u2192 (Finset.range n).sum f \u2264 (n : \u211d) * c | 0, _ => by simp | n + 1, h => by have ih", "multi_round_tv_envelope": "{n : \u2115} {tv kl : \u2115 \u2192 \u211d} {totalTV budget \u03c1 : \u211d} (h\u03c1 : 0 \u2264 \u03c1) (hb : budget / 2 \u2264 \u03c1 ^ 2) (hpinsker : \u2200 r, r < n \u2192 PinskerRound (tv r) (kl r)) (hbudget : \u2200 r, r < n \u2192 kl r \u2264 budget) (htri : totalTV \u2264 (Finset.range n).sum tv) : totalTV \u2264 (n : \u211d) * \u03c1", "default_budget_rho": ": (3362 / 1000000 : \u211d) / 2 \u2264 (41 / 1000 : \u211d) ^ 2", "default_total_drift_cap": "{n : \u2115} {tv kl : \u2115 \u2192 \u211d} {totalTV : \u211d} (hn : n \u2264 5) (hpinsker : \u2200 r, r < n \u2192 PinskerRound (tv r) (kl r)) (hbudget : \u2200 r, r < n \u2192 kl r \u2264 3362 / 1000000) (htri : totalTV \u2264 (Finset.range n).sum tv) : totalTV \u2264 205 / 1000", "total_tv_le_measured_chain": "{n : \u2115} {tv : \u2115 \u2192 \u211d} {totalTV \u03c4 : \u211d} (hround : \u2200 r, r < n \u2192 tv r \u2264 \u03c4) (htri : totalTV \u2264 (Finset.range n).sum tv) : totalTV \u2264 (n : \u211d) * \u03c4", "measured_total_drift_cap": "{n : \u2115} {tv : \u2115 \u2192 \u211d} {totalTV : \u211d} (hn : n \u2264 5) (hround : \u2200 r, r < n \u2192 tv r \u2264 41 / 1000) (htri : totalTV \u2264 (Finset.range n).sum tv) : totalTV \u2264 205 / 1000", "measured_three_round_cap": "{n : \u2115} {tv : \u2115 \u2192 \u211d} {totalTV : \u211d} (hn : n \u2264 3) (hround : \u2200 r, r < n \u2192 tv r \u2264 68 / 1000) (htri : totalTV \u2264 (Finset.range n).sum tv) : totalTV \u2264 205 / 1000", "amendment_budget_exceeds_pinsker_cap": ": (205 / 1000 : \u211d) ^ 2 < (107584 / 1000000 : \u211d) / 2", "hybrid_warmstart_then_rlvr_cap": "{n : \u2115} {tv : \u2115 \u2192 \u211d} {tv_sft \u03c4_sft \u03c4_rlvr totalTV : \u211d} (hsft : tv_sft \u2264 \u03c4_sft) (hrlvr : \u2200 r, r < n \u2192 tv r \u2264 \u03c4_rlvr) (htri : totalTV \u2264 tv_sft + (Finset.range n).sum tv) : totalTV \u2264 \u03c4_sft + (n : \u211d) * \u03c4_rlvr", "hybrid_sft_plus_two_rlvr_cap": "{n : \u2115} {tv : \u2115 \u2192 \u211d} {tv_sft totalTV : \u211d} (hn : n \u2264 2) (hsft : tv_sft \u2264 20 / 100) (hrlvr : \u2200 r, r < n \u2192 tv r \u2264 68 / 1000) (htri : totalTV \u2264 tv_sft + (Finset.range n).sum tv) : totalTV \u2264 40 / 100", "sft_regime_exceeds_rlvr_kl_cap": ": (430336 / 1000000 : \u211d) < (15475 / 10000 : \u211d) \u2227 (1329 / 10000 : \u211d) \u2264 (20 / 100 : \u211d)"}},
+  {"name": "ModularLipschitz", "cat": "Envelopes", "count": 4, "desc": "Geometric step-budget decay bounded by asymptotic logit ceiling (0.082) and KL ceiling (0.003362).", "thms": ["geom_sum_mul_one_sub", "finite_step_le_asymptotic", "default_asymptotic_logit_bound", "default_asymptotic_kl_bound"], "sigs": {"geom_sum_mul_one_sub": "(r : \u211d) (n : \u2115) : (\u2211 k \u2208 Finset.range n, r ^ k) * (1 - r) = 1 - r ^ n", "finite_step_le_asymptotic": "(env : DecayEnvelope) (n : \u2115) : env.deltaReset + \u2211 k \u2208 Finset.range n, env.eps0 * env.gamma ^ k \u2264 asymptoticLogitCeiling env", "default_asymptotic_logit_bound": ": asymptoticLogitCeiling defaultSleepEnvelope \u2264 82 / 1000", "default_asymptotic_kl_bound": ": (1 / 2 : \u211d) * (asymptoticLogitCeiling defaultSleepEnvelope) ^ 2 \u2264 3362 / 1000000"}},
+  {"name": "MultiLayerLipschitz", "cat": "Envelopes", "count": 4, "desc": "Residual chain Lipschitz composition prod(1 + alpha_l * L_l) and paired promotion/retention gates.", "thms": ["residual_product_ge_one", "residual_product_monotone", "equal_models_never_promoted", "retention_regression_blocks_promotion"], "sigs": {"residual_product_ge_one": "(layers : List (\u211d \u00d7 \u211d)) (hnonneg : \u2200 p \u2208 layers, 0 \u2264 p.1 \u2227 0 \u2264 p.2) : 1 \u2264 chainLipProduct layers", "residual_product_monotone": ": \u2200 (l1 l2 : List (\u211d \u00d7 \u211d)), l1.length = l2.length \u2192 (\u2200 p \u2208 l1, 0 \u2264 p.1 \u2227 0 \u2264 p.2) \u2192 (\u2200 p \u2208 l2, 0 \u2264 p.1 \u2227 0 \u2264 p.2) \u2192 (\u2200 i : Nat, \u2200 (hi1 : i < l1.length) (hi2 : i < l2.length), (l1[i]'hi1).1 = (l2[i]'hi2).1 \u2227 (l1[i]'hi1).2 \u2264 (l2[i]'hi2).2) \u2192 chainLipProduct l1 \u2264 chainLipProduct l2", "equal_models_never_promoted": "(e : PairedGateEnvelope) (heq : e.discordantGain = e.discordantLoss) : \u00ac PromoteGate e", "retention_regression_blocks_promotion": "(e : PairedGateEnvelope) (baseRet candRet maxDrop : \u211a) (hregress : maxDrop < baseRet - candRet) : \u00ac (PromoteGate e \u2227 RetentionGate baseRet candRet maxDrop)"}},
+  {"name": "NullSpaceFP32", "cat": "Geometry", "count": 4, "desc": "Exact rational Binary32 (2^-24) vs BF16 (2^-8) Higham inner-product rounding separation.", "thms": ["unitRoundoff32_pos", "fp32_within_null_eps", "bf16_violates_null_eps", "gammaFactor32_pos"], "sigs": {"unitRoundoff32_pos": ": 0 < unitRoundoff32", "fp32_within_null_eps": ": unitRoundoff32 < (1 : \u211a) / 100000", "bf16_violates_null_eps": ": (1 : \u211a) / 100000 < unitRoundoffBF16", "gammaFactor32_pos": "{n : \u2115} (hn : 0 < n) (hbound : (n : \u211a) * unitRoundoff32 < 1) : 0 < gammaFactor32 n"}},
+  {"name": "CoDeLoRA", "cat": "Geometry", "count": 7, "desc": "Orthogonal subspace Pythagorean accumulation and harmonic Frobenius drift bounds.", "thms": ["normSq_nonneg", "dot_comm", "normSq_linear_combo", "pythagorean_orthogonal", "harmonic_weighted_step_le_max", "harmonic_accumulation_bounded", "unprojected_positive_overlap_exceeds_orthogonal"], "sigs": {"normSq_nonneg": "{d : \u2115} (u : Fin d \u2192 \u211d) : 0 \u2264 normSq u", "dot_comm": "{d : \u2115} (u v : Fin d \u2192 \u211d) : dot u v = dot v u", "normSq_linear_combo": "{d : \u2115} (a b : \u211d) (u v : Fin d \u2192 \u211d) : normSq (fun i => a * u i + b * v i) = a ^ 2 * normSq u + 2 * a * b * dot u v + b ^ 2 * normSq v", "pythagorean_orthogonal": "{d : \u2115} (a b : \u211d) (u v : Fin d \u2192 \u211d) (horth : dot u v = 0) : normSq (fun i => a * u i + b * v i) = a ^ 2 * normSq u + b ^ 2 * normSq v", "harmonic_weighted_step_le_max": "{d : \u2115} (t M : \u211d) (wPrev deltaNull : Fin d \u2192 \u211d) (ht : 1 \u2264 t) (_horth : dot wPrev deltaNull = 0) (hw : normSq wPrev \u2264 M) (hd : normSq deltaNull \u2264 M) : ((t - 1) / t) * normSq wPrev + (1 / t) * normSq deltaNull \u2264 M", "harmonic_accumulation_bounded": "(M : \u211d) (vals : \u2115 \u2192 \u211d) (hM : 0 \u2264 M) : \u2200 n : \u2115, (\u2200 k : \u2115, k < n \u2192 vals k \u2264 M) \u2192 harmonicNormRecurrence vals n \u2264 M", "unprojected_positive_overlap_exceeds_orthogonal": "{d : \u2115} (a b : \u211d) (u v : Fin d \u2192 \u211d) (ha : 0 < a) (hb : 0 < b) (hoverlap : 0 < dot u v) : a ^ 2 * normSq u + b ^ 2 * normSq v < normSq (fun i => a * u i + b * v i)"}},
+  {"name": "MuonOGD", "cat": "Geometry", "count": 4, "desc": "Primal-dual subspace orthogonality and weak duality for spectral RMS steps.", "thms": ["dual_term_vanishes_on_orthogonal", "primal_dual_objective_invariance", "muon_ogd_weak_duality", "spectral_rms_step_pos"], "sigs": {"dual_term_vanishes_on_orthogonal": "{m n k : \u2115} (U : Fin m \u2192 Fin k \u2192 \u211d) (\u039b : Fin k \u2192 Fin k \u2192 \u211d) (V : Fin n \u2192 Fin k \u2192 \u211d) (\u0394 : Fin m \u2192 Fin n \u2192 \u211d) (horth : OrthogonalToSubspace U V \u0394) : matDot (bilinearFactor U \u039b V) \u0394 = 0", "primal_dual_objective_invariance": "{m n k : \u2115} (G : Fin m \u2192 Fin n \u2192 \u211d) (U : Fin m \u2192 Fin k \u2192 \u211d) (\u039b : Fin k \u2192 Fin k \u2192 \u211d) (V : Fin n \u2192 Fin k \u2192 \u211d) (\u0394 : Fin m \u2192 Fin n \u2192 \u211d) (horth : OrthogonalToSubspace U V \u0394) : matDot G \u0394 = matDot (fun i j => G i j + bilinearFactor U \u039b V i j) \u0394", "muon_ogd_weak_duality": "{m n k : \u2115} (G : Fin m \u2192 Fin n \u2192 \u211d) (U : Fin m \u2192 Fin k \u2192 \u211d) (\u039b : Fin k \u2192 Fin k \u2192 \u211d) (V : Fin n \u2192 Fin k \u2192 \u211d) (\u0394 : Fin m \u2192 Fin n \u2192 \u211d) (bound : \u211d) (horth : OrthogonalToSubspace U V \u0394) (hdual : |matDot (fun i j => G i j + bilinearFactor U \u039b V i j) \u0394| \u2264 bound) : -bound \u2264 matDot G \u0394 \u2227 matDot G \u0394 \u2264 bound", "spectral_rms_step_pos": "(eta dOut dIn : \u211d) (heta : 0 < eta) (hout : 0 < dOut) (hin : 0 < dIn) : 0 < eta * (dOut / dIn)"}},
+  {"name": "StiefelLanding", "cat": "Geometry", "count": 5, "desc": "Q-linear Stiefel landing contraction (gamma = 1/3) and orthogonality defect reduction.", "thms": ["landing_fixed_point", "landing_nonneg", "landing_contraction_above_one", "landing_contraction_below_one", "landing_strictly_reduces_defect"], "sigs": {"landing_fixed_point": "(eta gamma : \u211d) : landingGram eta gamma 1 = 1", "landing_nonneg": "(eta gamma g : \u211d) (hg : 0 \u2264 g) : 0 \u2264 landingGram eta gamma g", "landing_contraction_above_one": "(eta g : \u211d) (hg_gt : 1 < g) (hg_le : g \u2264 2) (heta_pos : 0 < eta) (heta_le : eta \u2264 1 / 2) : 1 < landingGram eta landingGamma g \u2227 landingGram eta landingGamma g < g", "landing_contraction_below_one": "(eta g : \u211d) (hg_ge : 1 / 2 \u2264 g) (hg_lt : g < 1) (heta_pos : 0 < eta) (heta_le : eta \u2264 1 / 2) : g < landingGram eta landingGamma g \u2227 landingGram eta landingGamma g < 1", "landing_strictly_reduces_defect": "(eta g : \u211d) (hg_ge : 1 / 2 \u2264 g) (hg_le : g \u2264 2) (hg_ne : g \u2260 1) (heta_pos : 0 < eta) (heta_le : eta \u2264 1 / 2) : (landingGram eta landingGamma g - 1) ^ 2 < (g - 1) ^ 2"}},
+  {"name": "TinyLoRASubspace", "cat": "Geometry", "count": 4, "desc": "Low-rank subspace linear scaling and Cauchy-Schwarz entry bounds.", "thms": ["sumSq_nonneg", "tinylora_zero_v", "tinylora_scale", "tinylora_cauchy_schwarz"], "sigs": {"sumSq_nonneg": "{u : \u2115} (v : Fin u \u2192 \u211d) : 0 \u2264 sumSq v", "tinylora_zero_v": "{u : \u2115} (P : Fin u \u2192 \u211d) : tinyloraDelta (fun _ => 0) P = 0", "tinylora_scale": "{u : \u2115} (c : \u211d) (v P : Fin u \u2192 \u211d) : tinyloraDelta (fun i => c * v i) P = c * tinyloraDelta v P", "tinylora_cauchy_schwarz": "{u : \u2115} (v P : Fin u \u2192 \u211d) : (tinyloraDelta v P) ^ 2 \u2264 sumSq v * sumSq P"}},
+  {"name": "TorchSSA", "cat": "Geometry", "count": 4, "desc": "Pure-Lean SSA tensor graph lowering to residual Lipschitz chains and cumulative FP32 residuals.", "thms": ["ssa_lowered_lip_ge_one", "ssa_cons_compose", "ssa_refinement_monotone", "cumulative_null_residual_le"], "sigs": {"ssa_lowered_lip_ge_one": "(g : SSAGraph) : 1 \u2264 Drypoint.MultiLayerLipschitz.chainLipProduct (lowerToLipschitzChain g)", "ssa_cons_compose": "(n : SSANode) (rest : SSAGraph) : Drypoint.MultiLayerLipschitz.chainLipProduct (lowerToLipschitzChain (n :: rest)) = (1 + n.residualScale * n.lipBound) * Drypoint.MultiLayerLipschitz.chainLipProduct (lowerToLipschitzChain rest)", "ssa_refinement_monotone": "(g1 g2 : SSAGraph) (hlen : g1.length = g2.length) (hle : \u2200 i : Nat, \u2200 (hi1 : i < g1.length) (hi2 : i < g2.length), (g1[i]'hi1).residualScale = (g2[i]'hi2).residualScale \u2227 (g1[i]'hi1).lipBound \u2264 (g2[i]'hi2).lipBound) : Drypoint.MultiLayerLipschitz.chainLipProduct (lowerToLipschitzChain g1) \u2264 Drypoint.MultiLayerLipschitz.chainLipProduct (lowerToLipschitzChain g2)", "cumulative_null_residual_le": "(residuals : List \u211a) (eps : \u211a) (hle : \u2200 r \u2208 residuals, r \u2264 eps) : cumulativeNullResidual residuals \u2264 (residuals.length : \u211a) * eps"}},
+  {"name": "AnytimeEValue", "cat": "Safety", "count": 12, "desc": "Finite-horizon optional stopping, Ville inequality, sequential e-value gate, and mixture-betting product martingales.", "thms": ["expectation_nonneg", "markov_evalue_bound", "runningProduct_nonneg", "supermartingale_expectation_le_one", "optional_stopping_bounded", "ville_finite_horizon", "evalue_alarm_blocks_commit", "unit_evalue_passes_gate", "bet_factor_nonneg", "single_step_supermartingale", "convex_mixture_evalue_le_one", "eproduct_nonneg"], "sigs": {"expectation_nonneg": "{\u03a9 : Type*} [Fintype \u03a9] (\u03bc : ProbDist \u03a9) (X : \u03a9 \u2192 \u211d) (hX : \u2200 \u03c9, 0 \u2264 X \u03c9) : 0 \u2264 expectation \u03bc X", "markov_evalue_bound": "{\u03a9 : Type*} [Fintype \u03a9] [DecidableEq \u03a9] (\u03bc : ProbDist \u03a9) (E : \u03a9 \u2192 \u211d) (\u03b1 : \u211d) (hE : IsEValue \u03bc E) (h\u03b1 : 0 < \u03b1) [DecidablePred (fun \u03c9 : \u03a9 => 1 / \u03b1 \u2264 E \u03c9)] : (\u2211 \u03c9 \u2208 Finset.univ.filter (fun \u03c9 => 1 / \u03b1 \u2264 E \u03c9), \u03bc.p \u03c9) \u2264 \u03b1", "runningProduct_nonneg": "(e : \u2115 \u2192 \u211d) (he : \u2200 k, 0 \u2264 e k) : \u2200 t : \u2115, 0 \u2264 runningProduct e t | 0 => by unfold runningProduct norm_num | t + 1 => by unfold runningProduct exact mul_nonneg (runningProduct_nonneg e he t) (he t) structure SupermartingaleProcess {\u03a9 : Type*} [Fintype \u03a9] (\u03bc : ProbDist \u03a9)", "supermartingale_expectation_le_one": "{\u03a9 : Type*} [Fintype \u03a9] (\u03bc : ProbDist \u03a9) (S : SupermartingaleProcess \u03bc) : \u2200 t : \u2115, expectation \u03bc (S.M t) \u2264 1 | 0 => S.hInit | t + 1 => le_trans (S.hStep t) (supermartingale_expectation_le_one \u03bc S t) theorem optional_stopping_bounded {\u03a9 : Type*} [Fintype \u03a9] (\u03bc : ProbDist \u03a9) (M : \u2115 \u2192 \u03a9 \u2192 \u211d) (\u03c4 : \u03a9 \u2192 \u2115) (hPreStop : \u2200 t : \u2115, (\u2211 \u03c9 \u2208 Finset.univ.filter (fun \u03c9 => t < \u03c4 \u03c9), \u03bc.p \u03c9 * M (t + 1) \u03c9) \u2264 \u2211 \u03c9 \u2208 Finset.univ.filter (fun \u03c9 => t < \u03c4 \u03c9), \u03bc.p \u03c9 * M t \u03c9) : \u2200 N : \u2115, expectation \u03bc (fun \u03c9 => M (min (\u03c4 \u03c9) N) \u03c9) \u2264 expectation \u03bc (M 0) | 0 => by unfold expectation have hzero : (fun \u03c9 => \u03bc.p \u03c9 * M (min (\u03c4 \u03c9) 0) \u03c9) = (fun \u03c9 => \u03bc.p \u03c9 * M 0 \u03c9)", "optional_stopping_bounded": "{\u03a9 : Type*} [Fintype \u03a9] (\u03bc : ProbDist \u03a9) (M : \u2115 \u2192 \u03a9 \u2192 \u211d) (\u03c4 : \u03a9 \u2192 \u2115) (hPreStop : \u2200 t : \u2115, (\u2211 \u03c9 \u2208 Finset.univ.filter (fun \u03c9 => t < \u03c4 \u03c9), \u03bc.p \u03c9 * M (t + 1) \u03c9) \u2264 \u2211 \u03c9 \u2208 Finset.univ.filter (fun \u03c9 => t < \u03c4 \u03c9), \u03bc.p \u03c9 * M t \u03c9) : \u2200 N : \u2115, expectation \u03bc (fun \u03c9 => M (min (\u03c4 \u03c9) N) \u03c9) \u2264 expectation \u03bc (M 0) | 0 => by unfold expectation have hzero : (fun \u03c9 => \u03bc.p \u03c9 * M (min (\u03c4 \u03c9) 0) \u03c9) = (fun \u03c9 => \u03bc.p \u03c9 * M 0 \u03c9)", "ville_finite_horizon": "{\u03a9 : Type*} [Fintype \u03a9] [DecidableEq \u03a9] (\u03bc : ProbDist \u03a9) (M : \u2115 \u2192 \u03a9 \u2192 \u211d) (\u03c4 : \u03a9 \u2192 \u2115) (N : \u2115) (\u03b1 : \u211d) (hNonneg : \u2200 t \u03c9, 0 \u2264 M t \u03c9) (hInit : expectation \u03bc (M 0) \u2264 1) (hPreStop : \u2200 t : \u2115, (\u2211 \u03c9 \u2208 Finset.univ.filter (fun \u03c9 => t < \u03c4 \u03c9), \u03bc.p \u03c9 * M (t + 1) \u03c9) \u2264 \u2211 \u03c9 \u2208 Finset.univ.filter (fun \u03c9 => t < \u03c4 \u03c9), \u03bc.p \u03c9 * M t \u03c9) (h\u03b1 : 0 < \u03b1) [DecidablePred (fun \u03c9 : \u03a9 => 1 / \u03b1 \u2264 M (min (\u03c4 \u03c9) N) \u03c9)] : (\u2211 \u03c9 \u2208 Finset.univ.filter (fun \u03c9 => 1 / \u03b1 \u2264 M (min (\u03c4 \u03c9) N) \u03c9), \u03bc.p \u03c9) \u2264 \u03b1", "evalue_alarm_blocks_commit": "(eProd alpha : \u211a) (halarm : 1 \u2264 eProd * alpha) : \u00ac EValueSequentialGate eProd alpha", "unit_evalue_passes_gate": "(alpha : \u211a) (hpos : 0 < alpha) (hlt : alpha < 1) : EValueSequentialGate 1 alpha", "bet_factor_nonneg": "(lam : \u211d) (h0 : 0 \u2264 lam) (h1 : lam \u2264 1) : 0 \u2264 1 + lam \u2227 0 \u2264 1 - lam", "single_step_supermartingale": "(p lam : \u211d) (hp : p \u2264 1 / 2) (hlam : 0 \u2264 lam) : p * (1 + lam) + (1 - p) * (1 - lam) \u2264 1", "convex_mixture_evalue_le_one": "{n : \u2115} (hn : 0 < n) (e : Fin n \u2192 \u211d) (hle : \u2200 i : Fin n, e i \u2264 1) : (\u2211 i : Fin n, e i) / (n : \u211d) \u2264 1", "eproduct_nonneg": "(xs : List \u211d) (h : \u2200 x \u2208 xs, 0 \u2264 x) : 0 \u2264 eProduct xs"}},
+  {"name": "FastPathKL", "cat": "Safety", "count": 4, "desc": "Quadratic softmax logit-shift KL bound and exact lossless speculative rejection sampling identity.", "thms": ["softmax_shift_monotone", "mul_min_one_div", "min_add_max_sub", "lossless_rejection_sampling_exact"], "sigs": {"softmax_shift_monotone": "{d1 d2 B : \u211d} (h0 : 0 \u2264 d1) (h12 : d1 \u2264 d2) (h2 : SoftmaxShiftBounded d2 B) : SoftmaxShiftBounded d1 B", "mul_min_one_div": "(a b : \u211d) (ha : 0 < a) : a * min 1 (b / a) = min a b", "min_add_max_sub": "(a b : \u211d) : min a b + max 0 (b - a) = b", "lossless_rejection_sampling_exact": "{V : Type*} [Fintype V] (p q : V \u2192 \u211d) (hq : \u2200 x, 0 < q x) (hp_sum : Finset.univ.sum p = 1) (hZ : 1 - Finset.univ.sum (fun v => q v * min 1 (p v / q v)) \u2260 0) : let h"}},
+  {"name": "PVGStackelberg", "cat": "Safety", "count": 3, "desc": "Prover-Verifier Game completeness/soundness equivalence to Stackelberg equilibrium.", "thms": ["stackelberg_sound_complete_iff_equilibrium", "sneaky_exploit_refutes_soundness", "src_reward_sign_flip"], "sigs": {"stackelberg_sound_complete_iff_equilibrium": "{X : Type u} {Z : Type v} (Correct : X \u2192 Z \u2192 Prop) (V : X \u2192 Z \u2192 Bool) (h : X \u2192 Z) : (Complete Correct V h \u2227 Sound Correct V) \u2194 VerifierDominates Correct V h", "sneaky_exploit_refutes_soundness": "{X : Type u} {Z : Type v} (Correct : X \u2192 Z \u2192 Prop) (V : X \u2192 Z \u2192 Bool) (hexploit : \u2203 s : X \u2192 Z, \u2203 x : X, \u00ac Correct x (s x) \u2227 V x (s x) = true) : \u00ac Sound Correct V", "src_reward_sign_flip": ": srcSign false true = -1 \u2227 srcSign false false = 1 \u2227 srcSign true true = 1"}},
+  {"name": "MechanisticSafety", "cat": "Safety", "count": 5, "desc": "Reparameterization-invariant Fisher-Rao IGS, Delta-Crosscoder unit interval bound, and CPR monotonicity.", "thms": ["igs_nonneg", "igs_zero_delta", "igs_reparam_invariant", "delta_norm_in_unit_interval", "cpr_preservation_monotone"], "sigs": {"igs_nonneg": "{n : \u2115} (d f : Fin n \u2192 \u211d) (hf : \u2200 i : Fin n, 0 \u2264 f i) : 0 \u2264 igsQuadratic d f", "igs_zero_delta": "{n : \u2115} (f : Fin n \u2192 \u211d) : igsQuadratic (fun _ => 0) f = 0", "igs_reparam_invariant": "{n : \u2115} (c d f : Fin n \u2192 \u211d) (hc : \u2200 i : Fin n, c i \u2260 0) : igsQuadratic (fun i => c i * d i) (fun i => f i / (c i) ^ 2) = igsQuadratic d f", "delta_norm_in_unit_interval": "(b c : \u211d) (hb : 0 \u2264 b) (hc : 0 \u2264 c) (hpos : 0 < c + b) : 0 \u2264 c / (c + b) \u2227 c / (c + b) \u2264 1", "cpr_preservation_monotone": "(base cand1 cand2 : \u211d) (hbase : 0 < base) (h12 : cand1 \u2264 cand2) : cand1 / base \u2264 cand2 / base"}},
+  {"name": "OffPolicyMasking", "cat": "Safety", "count": 5, "desc": "Batch-32 speculation shutoff, DAPO clipped IS ratio bounds, and stale sequence KL masking.", "thms": ["batch_concurrency_shutoff", "spec_draft_depth_le_three", "clipped_is_ratio_bounded", "off_policy_mask_zeros_stale", "clipped_dapo_positive"], "sigs": {"batch_concurrency_shutoff": "(batch : \u2115) (h : 32 < batch) : specDraftDepth batch = 0", "spec_draft_depth_le_three": "(batch : \u2115) : specDraftDepth batch \u2264 3", "clipped_is_ratio_bounded": "(lo hi r : \u211d) (hle : lo \u2264 hi) : lo \u2264 clipRatio lo hi r \u2227 clipRatio lo hi r \u2264 hi", "off_policy_mask_zeros_stale": "(tau kl w : \u211d) (hstale : tau < kl) : offPolicyWeight tau kl w = 0", "clipped_dapo_positive": "(r : \u211d) : 0 < clipRatio (4 / 5) (128 / 100) r"}},
+  {"name": "SleepConsolidation", "cat": "Safety", "count": 5, "desc": "Quadratic IPO loss, sleep reset cycle budget, deflation monotonicity, and episodic-vs-parametric memory routing.", "thms": ["ipo_loss_nonneg", "ipo_zero_at_optimal_margin", "sleep_reset_restores_cycle_budget", "deflation_ratio_monotone", "episodic_never_baked_parametrically"], "sigs": {"ipo_loss_nonneg": "(margin target : \u211d) : 0 \u2264 ipoLoss margin target", "ipo_zero_at_optimal_margin": "(target : \u211d) : ipoLoss target target = 0", "sleep_reset_restores_cycle_budget": "(d_post : \u211d) (hd : d_post \u2264 (2 : \u211d) / 1000) : d_post + ((12 : \u211d) / 10000) / (1 - (985 : \u211d) / 1000) \u2264 (82 : \u211d) / 1000", "deflation_ratio_monotone": "(r1 r2 d_ff : \u211d) (hd : 0 < d_ff) (hr : r1 \u2264 r2) : r1 / d_ff \u2264 r2 / d_ff", "episodic_never_baked_parametrically": ": routeMemory .episodic \u2260 .parametricBake \u2227 routeMemory .episodic \u2260 .cartridgeKv"}}
 ];
+// END:GENERATED_MODULES
 
 let activeCat = 'All';
 const catColors = { Envelopes: 'copper', Geometry: 'blue', Safety: 'green' };
@@ -1608,7 +1628,7 @@ function renderModules() {
           <span class="pill ${catColors[m.cat]}">${m.count} thms</span>
         </div>
         <p class="mod-desc">${m.desc}</p>
-        <div class="thm-list">${m.thms.map(t => `<span class="thm-tag">${t}</span>`).join('')}</div>
+        <div class="thm-list">${m.thms.map(t => { const sig = (m.sigs && m.sigs[t] ? m.sigs[t].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;') : ''); return `<span class="thm-tag" title="${sig}">${t}</span>`; }).join('')}</div>
       </div>
     `).join('')
     : `<div style="color:var(--ink2);font-size:13px;padding:12px 0;">No modules match "${q}".</div>`;

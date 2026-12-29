@@ -2,6 +2,21 @@
 
 All notable changes to `drypoint` are documented in this file.
 
+## [0.4.0] - 2026-12-29
+
+### Fixed
+- **Issue #3 (fail-closed canary + theorem binding in signed attestations):**
+  - `run_paranoid_verification` now sets `canary_verified = false` and `passed = false` when `--canary-theorem` is omitted (changed `None => true` to `None => false` in `crates/drypoint-gate/src/kernel.rs`).
+  - `drypoint check` refuses `--sign-key` or `--out-attestation` whenever `--canary-theorem` is omitted or `canary_verified == false`, and exits non-zero if `passed == false`.
+  - Added `theorems_checked: Vec<String>` and `theorem_statements_blake3: String` to `ParanoidReport` and `LeanParanoidPayload` (signed in canonical payload bytes and validated on verification).
+  - Added repeatable `--expected-theorem <NAME>` to `drypoint verify-attestation`, enforcing `canary_verified == true` and membership in `payload.theorems_checked` (failing closed on `durer-lean-paranoid-v1` when `--expected-theorem` is requested since that wire schema omits `theorems_checked`).
+- **Drypoint Studio demo schema (`durer #25` item 3):**
+  - Renamed browser-signed Studio envelopes in `site/index.html` from `"durer-lean-paranoid-v1"` to `"drypoint-studio-demo-v1"` with an explicit UI warning badge stating demo envelopes are rejected by production `durer` verifiers.
+- **Issue #4 (all 87 theorems searchable in Drypoint Studio + README corrections):**
+  - Added `scripts/sync_studio_theorems.py` (with `--check`) to extract all 87 theorems/lemmas and signatures from all 16 `Drypoint/*.lean` modules into `site/index.html`.
+  - Corrected `README.md` to reference `durer/train/gate.py` (`REGIME_DRIFT_CAPS`, lines 31-50) instead of nonexistent `fixtures/durer_regime_presets.json`, and updated pinned version examples to `v0.4.0` / `drypoint-gate = "0.4"`.
+- Added `.wrangler/` to `.gitignore` and removed untracked local `.wrangler/` artifacts.
+
 ## [0.3.1] - 2026-12-21
 
 ### Added
