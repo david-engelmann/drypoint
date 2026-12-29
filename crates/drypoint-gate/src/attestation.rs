@@ -673,9 +673,7 @@ mod tests {
         att.payload.theorem_statements_blake3 = blake3_hex(b"tampered");
         assert!(verify_paranoid_attestation(&att, None, VerificationProfile::Paranoid).is_err());
 
-        assert!(
-            check_expected_theorems(&["ok".to_string()], &["ok".to_string()]).is_ok()
-        );
+        assert!(check_expected_theorems(&["ok".to_string()], &["ok".to_string()]).is_ok());
         assert!(
             check_expected_theorems(&["ok".to_string()], &["candidate_commit_safe".to_string()])
                 .is_err()

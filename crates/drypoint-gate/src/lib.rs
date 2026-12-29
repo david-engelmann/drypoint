@@ -27,11 +27,11 @@ pub use attestation::{
     DURER_LEAN_PARANOID_DOMAIN_SEP, ExternalLeanAttestation, LeanParanoidPayload,
     SignedWitnessAttestation, WITNESS_DOMAIN_SEP, WitnessRole, blake3_hex,
     canonical_attestation_message, canonical_durer_attestation_message, check_expected_theorems,
-    compute_artifact_digest,
-    compute_canonical_dir_digest, enforce_keyfile_permissions, generate_ed25519_signing_key,
-    hash_payload_directory, load_ed25519_signing_key, save_ed25519_signing_key,
-    sign_domain_separated_bytes, sign_durer_lean_attestation, sign_paranoid_attestation,
-    validate_hex_32, verify_durer_lean_attestation, verify_paranoid_attestation,
+    compute_artifact_digest, compute_canonical_dir_digest, enforce_keyfile_permissions,
+    generate_ed25519_signing_key, hash_payload_directory, load_ed25519_signing_key,
+    save_ed25519_signing_key, sign_domain_separated_bytes, sign_durer_lean_attestation,
+    sign_paranoid_attestation, validate_hex_32, verify_durer_lean_attestation,
+    verify_paranoid_attestation,
 };
 pub use codegen::{
     CertificateMetrics, MeasuredTVCertificateMetrics, SolutionGenOptions, float_to_rational_expr,
@@ -51,8 +51,7 @@ pub use error::DrypointError;
 pub use kernel::{
     KernelBinaryPaths, KernelVerdict, LakeEnvSnapshot, ParanoidReport, ParanoidRunConfig,
     compile_solution_olean, extract_theorem_statements_blake3, parse_print_axioms_output,
-    query_lake_env, query_lake_lean_path,
-    render_nanoda_config_json, run_paranoid_verification,
+    query_lake_env, query_lake_lean_path, render_nanoda_config_json, run_paranoid_verification,
 };
 pub use lexer::{
     AuditPolicy, BatchLeanAuditItem, BatchLeanAuditReport, MAX_LEAN_TOKENS, StaticAuditResult,

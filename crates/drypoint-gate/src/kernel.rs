@@ -274,7 +274,9 @@ fn extract_theorem_declarations(solution_src: &str) -> BTreeMap<String, String> 
                                     );
                                 let after_w = scan + 5;
                                 let after_ok = after_w >= cleaned.len()
-                                    || !is_lean_ident_char(cleaned[after_w..].chars().next().unwrap());
+                                    || !is_lean_ident_char(
+                                        cleaned[after_w..].chars().next().unwrap(),
+                                    );
                                 if before_ok && after_ok {
                                     stmt_end = scan;
                                     break;
@@ -285,7 +287,9 @@ fn extract_theorem_declarations(solution_src: &str) -> BTreeMap<String, String> 
                         scan += sc.len_utf8();
                     }
                     let stmt = normalize_ws(&cleaned[i..stmt_end]);
-                    decls.entry(raw_name.to_string()).or_insert_with(|| stmt.clone());
+                    decls
+                        .entry(raw_name.to_string())
+                        .or_insert_with(|| stmt.clone());
                     if !ns_stack.is_empty() {
                         let full = format!("{}.{raw_name}", ns_stack.join("."));
                         decls.entry(full).or_insert(stmt);
@@ -311,7 +315,8 @@ pub fn extract_theorem_statements_blake3(solution_src: &str, theorems: &[String]
         let stmt = decls.get(thm).cloned();
         binding.insert(thm.clone(), stmt);
     }
-    let canonical = serde_json::to_string(&binding).expect("BTreeMap<String, Option<String>> serializes");
+    let canonical =
+        serde_json::to_string(&binding).expect("BTreeMap<String, Option<String>> serializes");
     blake3_hex(canonical.as_bytes())
 }
 
@@ -1154,7 +1159,8 @@ pub fn run_paranoid_verification(cfg: &ParanoidRunConfig) -> Result<ParanoidRepo
             theorems_checked.push(thm.clone());
         }
     }
-    let theorem_statements_blake3 = extract_theorem_statements_blake3(&solution_src, &theorems_checked);
+    let theorem_statements_blake3 =
+        extract_theorem_statements_blake3(&solution_src, &theorems_checked);
 
     let canary_verified = match &cfg.canary_theorem {
         Some(canary) => verdicts.iter().any(|v| {
@@ -1551,7 +1557,11 @@ exec "$@"
                 con_leche: Some(write_exec_script(&bin_dir, "con-leche", "exit 0")),
                 con_ron: Some(write_exec_script(&bin_dir, "con-ron", "exit 0")),
                 nanoda: Some(write_exec_script(&bin_dir, "nanoda_bin", "exit 0")),
-                lean4export: Some(write_exec_script(&bin_dir, "lean4export", "echo '# export'")),
+                lean4export: Some(write_exec_script(
+                    &bin_dir,
+                    "lean4export",
+                    "echo '# export'",
+                )),
                 bwrap: None,
             },
         };
@@ -1568,7 +1578,8 @@ exec "$@"
         let thms = vec!["Drypoint.Solution.ok".to_string()];
         let s1 = "namespace Drypoint.Solution\n-- comment\ntheorem ok : True := True.intro\nend Drypoint.Solution\n";
         let s2 = "namespace Drypoint.Solution\n/- block comment theorem ok : False := by -/\ntheorem ok :   True   :=\n  True.intro\nend Drypoint.Solution\n";
-        let s3 = "namespace Drypoint.Solution\ntheorem ok : 1 + 1 = 2 := rfl\nend Drypoint.Solution\n";
+        let s3 =
+            "namespace Drypoint.Solution\ntheorem ok : 1 + 1 = 2 := rfl\nend Drypoint.Solution\n";
         assert_eq!(
             extract_theorem_statements_blake3(s1, &thms),
             extract_theorem_statements_blake3(s2, &thms)

@@ -11,13 +11,13 @@ use drypoint_gate::{
     SignedWitnessAttestation, SolutionGenOptions, SubprocessLeanEnv, SubprocessPantographEnv,
     VerificationProfile, apply_landlock_ruleset, audit_comparator_config, audit_lean_directory,
     audit_lean_source, check_expected_theorems, compute_artifact_digest,
-    compute_canonical_dir_digest,
-    generate_ed25519_signing_key, generate_measured_tv_solution_lean, generate_solution_lean,
-    load_ed25519_signing_key, query_kernel_landlock_abi, reject_best_effort, render_audit_sarif,
-    run_paranoid_verification, run_preflight_eacces_canary, save_ed25519_signing_key,
-    sign_durer_lean_attestation, sign_paranoid_attestation, validate_abi_version, validate_hex_32,
-    verify_commit_envelope_numerics, verify_durer_lean_attestation, verify_evalue_sequence,
-    verify_measured_tv_envelope, verify_paranoid_attestation,
+    compute_canonical_dir_digest, generate_ed25519_signing_key, generate_measured_tv_solution_lean,
+    generate_solution_lean, load_ed25519_signing_key, query_kernel_landlock_abi,
+    reject_best_effort, render_audit_sarif, run_paranoid_verification, run_preflight_eacces_canary,
+    save_ed25519_signing_key, sign_durer_lean_attestation, sign_paranoid_attestation,
+    validate_abi_version, validate_hex_32, verify_commit_envelope_numerics,
+    verify_durer_lean_attestation, verify_evalue_sequence, verify_measured_tv_envelope,
+    verify_paranoid_attestation,
 };
 use serde::Deserialize;
 
@@ -1069,13 +1069,8 @@ mod tests {
                 .collect(),
             passed: true,
         };
-        let att = sign_paranoid_attestation(
-            "witness-1",
-            &sk,
-            &report,
-            &report.solution_blake3,
-        )
-        .unwrap();
+        let att =
+            sign_paranoid_attestation("witness-1", &sk, &report, &report.solution_blake3).unwrap();
         write_pretty_file(&att_path, &att).unwrap();
 
         let verify_wrong = Cli::try_parse_from([
