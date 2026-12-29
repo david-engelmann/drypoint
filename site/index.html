@@ -3,324 +3,1349 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Drypoint Studio — Interactive Lean 4.36.0 &amp; 5-Kernel Paranoid Verifier Demo</title>
-<meta name="description" content="Interactive playground for drypoint: live static Lean 4 gate, measured-TV Solution.lean certificate generator, 5-kernel paranoid replay inspector, and 16-module theorem explorer." />
+<title>Drypoint — Proof-Carrying Lean 4.36.0 Verification &amp; 5-Kernel Studio</title>
+<meta name="description" content="Prove the weight update before it touches weights. Zero-sorry Lean 4.36.0 + Mathlib theorem library (16 modules, 87 theorems) paired with a fail-closed 5-kernel Rust verifier and interactive offline studio." />
 <link rel="canonical" href="https://drypoint.durer.online/" />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://drypoint.durer.online/" />
-<meta property="og:title" content="Drypoint Studio - Interactive Lean 4.36.0 &amp; 5-Kernel Paranoid Verifier Demo" />
-<meta property="og:description" content="Interactive playground for drypoint: live static Lean 4 gate, measured-TV Solution.lean certificate generator, 5-kernel paranoid replay inspector, and 16-module theorem explorer." />
+<meta property="og:title" content="Drypoint — Proof-Carrying Lean 4.36.0 Verification &amp; 5-Kernel Studio" />
+<meta property="og:description" content="Zero-sorry Lean 4.36.0 + Mathlib theorem library paired with a fail-closed 5-kernel Rust verifier. Try the interactive offline static gate, measured-TV generator, Ed25519 signer, and 87-theorem explorer." />
 <meta name="twitter:card" content="summary" />
-<meta name="twitter:title" content="Drypoint Studio - Interactive Lean 4.36.0 &amp; 5-Kernel Paranoid Verifier Demo" />
-<meta name="twitter:description" content="Interactive playground for drypoint: live static Lean 4 gate, measured-TV Solution.lean certificate generator, 5-kernel paranoid replay inspector, and 16-module theorem explorer." />
+<meta name="twitter:title" content="Drypoint — Proof-Carrying Lean 4.36.0 Verification &amp; 5-Kernel Studio" />
+<meta name="twitter:description" content="Zero-sorry Lean 4.36.0 + Mathlib theorem library paired with a fail-closed 5-kernel Rust verifier and interactive offline studio." />
 <style>
   :root {
-    --bg: #0b0f14;
-    --surface: #0d1117;
-    --panel: #151b23;
-    --panel-alt: #1b222c;
-    --border: #2c3540;
-    --ink: #e6edf3;
-    --ink2: #9aa4b0;
-    --muted: #6f7b89;
-    --copper: #e0935d;
-    --copper-dim: rgba(224, 147, 93, 0.14);
-    --green: #3fb950;
-    --green-dim: rgba(63, 185, 80, 0.14);
-    --red: #f85149;
-    --red-dim: rgba(248, 81, 73, 0.14);
-    --blue: #58a6ff;
-    --blue-dim: rgba(88, 166, 255, 0.14);
-    --amber: #e3b341;
-    --amber-dim: rgba(227, 179, 65, 0.14);
-    --violet: #a38bff;
-    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+    --bg: #090d16;
+    --bg-elev: #0f1524;
+    --surface: #0b111e;
+    --panel: #111827;
+    --panel-alt: #172033;
+    --panel-hover: #1c273e;
+    --border: rgba(148, 163, 184, 0.14);
+    --border-strong: rgba(148, 163, 184, 0.24);
+    --ink: #eef2f7;
+    --ink2: #a0aec0;
+    --muted: #6b7a90;
+    --copper: #e88c4f;
+    --copper-bright: #f4aa74;
+    --copper-dim: rgba(232, 140, 79, 0.12);
+    --copper-border: rgba(232, 140, 79, 0.36);
+    --emerald: #34d399;
+    --emerald-dim: rgba(52, 211, 153, 0.11);
+    --emerald-border: rgba(52, 211, 153, 0.34);
+    --rose: #fb7185;
+    --rose-dim: rgba(251, 113, 133, 0.12);
+    --rose-border: rgba(251, 113, 133, 0.38);
+    --amber: #fbbf24;
+    --amber-dim: rgba(251, 191, 36, 0.10);
+    --amber-border: rgba(251, 191, 36, 0.34);
+    --sky: #60a5fa;
+    --sky-dim: rgba(96, 165, 250, 0.11);
+    --sky-border: rgba(96, 165, 250, 0.32);
+    --sans: "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --shadow-lg: 0 24px 64px -20px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.03) inset;
   }
 
-  * { box-sizing: border-box; }
-  html, body {
+  *, *::before, *::after { box-sizing: border-box; }
+  html {
+    scroll-behavior: smooth;
+    background: var(--bg);
+    overflow-x: clip;
+  }
+  body {
     margin: 0;
     padding: 0;
     background: var(--bg);
     color: var(--ink);
     font-family: var(--sans);
-    line-height: 1.5;
+    line-height: 1.55;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+  }
+  .tabular { font-variant-numeric: tabular-nums; }
+  a { color: inherit; }
+  button { font-family: inherit; }
+  :focus-visible {
+    outline: 2px solid var(--copper);
+    outline-offset: 2px;
   }
 
-  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px 64px; }
-
-  /* Hero */
-  header.hero {
-    border-bottom: 1px solid var(--border);
+  /* Subtle ambient grid atmosphere */
+  .page-bg {
+    position: relative;
+    overflow-x: clip;
+  }
+  .page-bg::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 780px;
+    pointer-events: none;
     background:
-      radial-gradient(900px 300px at 90% -10%, rgba(224, 147, 93, 0.14), transparent 70%),
-      radial-gradient(600px 260px at 10% -20%, rgba(88, 166, 255, 0.09), transparent 70%),
-      var(--surface);
-    padding: 36px 24px 28px;
+      radial-gradient(680px 380px at 78% 14%, rgba(52, 211, 153, 0.11), transparent 68%),
+      radial-gradient(760px 420px at 14% 8%, rgba(232, 140, 79, 0.13), transparent 70%),
+      linear-gradient(rgba(148, 163, 184, 0.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 44px 44px, 44px 44px;
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.45) 65%, transparent 100%);
+    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.45) 65%, transparent 100%);
+    z-index: 0;
   }
-  .hero-inner { max-width: 1180px; margin: 0 auto; }
-  .eyebrow {
-    font-family: var(--mono);
-    font-size: 11px;
-    letter-spacing: 1.4px;
-    text-transform: uppercase;
-    color: var(--copper);
-    font-weight: 700;
-    margin-bottom: 8px;
+
+  .container {
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 24px;
+    position: relative;
+    z-index: 1;
   }
-  .hero-row {
+
+  /* ---------- Sticky Topbar ---------- */
+  header.topbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    height: 60px;
+    background: rgba(9, 13, 22, 0.78);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner {
+    height: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 24px;
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
     justify-content: space-between;
-    align-items: flex-end;
     gap: 16px;
   }
-  h1 {
-    font-size: clamp(28px, 4vw, 40px);
-    letter-spacing: -0.02em;
-    margin: 0 0 6px;
-    font-weight: 750;
-  }
-  h1 span.accent { color: var(--copper); font-weight: 500; }
-  .hero p.lead {
-    color: var(--ink2);
-    margin: 0;
-    max-width: 680px;
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    font-weight: 700;
     font-size: 15px;
+    letter-spacing: -0.025em;
+    color: var(--ink);
+    flex-shrink: 0;
   }
-  .links { display: flex; flex-wrap: wrap; gap: 8px; }
-  .btn-link {
+  .brand svg { display: block; flex-shrink: 0; }
+  .brand-ver {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--copper);
+    background: var(--copper-dim);
+    border: 1px solid var(--copper-border);
+    padding: 1px 7px;
+    border-radius: 999px;
+    letter-spacing: 0.01em;
+  }
+  .topnav {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .topnav a {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink2);
+    text-decoration: none;
+    padding: 6px 11px;
+    border-radius: 999px;
+    transition: color 0.15s, background 0.15s;
+    white-space: nowrap;
+  }
+  .topnav a:hover {
+    color: var(--ink);
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .nav-sep {
+    width: 1px;
+    height: 16px;
+    background: var(--border-strong);
+    margin: 0 6px;
+  }
+  .topnav a.ext-link {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .topnav a.ext-link:hover { color: var(--ink); }
+
+  /* ---------- Hero (2-Column Above-the-Fold) ---------- */
+  section.hero {
+    padding: 46px 0 56px;
+    position: relative;
+    z-index: 1;
+  }
+  .hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+    gap: 44px;
+    align-items: center;
+  }
+  .hero-copy { max-width: 540px; }
+  .eyebrow-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink2);
+    background: rgba(17, 24, 39, 0.85);
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    padding: 5px 13px;
+    margin-bottom: 20px;
+    letter-spacing: 0.01em;
+  }
+  .eyebrow-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--emerald);
+    box-shadow: 0 0 10px rgba(52, 211, 153, 0.8);
+    flex-shrink: 0;
+  }
+  .hero-copy h1 {
+    margin: 0 0 18px;
+    font-size: clamp(38px, 4.7vw, 56px);
+    line-height: 1.04;
+    letter-spacing: -0.035em;
+    font-weight: 760;
+    color: var(--ink);
+  }
+  .hero-copy h1 .grad {
+    display: block;
+    background: linear-gradient(108deg, #e88c4f 0%, #f4b27c 44%, #34d399 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .hero-lead {
+    margin: 0 0 28px;
+    font-size: 16px;
+    line-height: 1.62;
+    color: var(--ink2);
+    max-width: 500px;
+  }
+  .hero-lead code {
+    font-family: var(--mono);
+    font-size: 0.9em;
+    color: var(--ink);
+    background: rgba(148, 163, 184, 0.1);
+    padding: 1px 5px;
+    border-radius: 5px;
+  }
+  .hero-ctas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 32px;
+  }
+  .cta-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 22px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    text-decoration: none;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+  }
+  .cta-pill:hover { transform: translateY(-1px); }
+  .cta-pill.primary {
+    background: linear-gradient(135deg, #e88c4f 0%, #d9773a 100%);
+    color: #090d16;
+    box-shadow: 0 10px 26px -10px rgba(232, 140, 79, 0.65);
+  }
+  .cta-pill.primary:hover {
+    background: linear-gradient(135deg, #f09c62 0%, #e08244 100%);
+    box-shadow: 0 12px 30px -8px rgba(232, 140, 79, 0.78);
+  }
+  .cta-pill.secondary {
+    background: rgba(17, 24, 39, 0.75);
+    color: var(--ink);
+    border-color: var(--border-strong);
+  }
+  .cta-pill.secondary:hover {
+    background: var(--panel-alt);
+    border-color: rgba(232, 140, 79, 0.45);
+  }
+
+  .stat-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    padding-top: 22px;
+    border-top: 1px solid var(--border);
+    max-width: 470px;
+  }
+  .stat-item { min-width: 0; }
+  .stat-val {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    color: var(--ink);
+  }
+  .stat-val.copper { color: var(--copper); }
+  .stat-val.emerald { color: var(--emerald); }
+  .stat-lbl {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 500;
+    line-height: 1.3;
+  }
+
+  /* ---------- Hero Right: Interactive 5-Kernel Pipeline Card ---------- */
+  .pipe-card {
+    background: linear-gradient(180deg, rgba(17, 24, 39, 0.94) 0%, rgba(11, 17, 30, 0.96) 100%);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg), 0 0 80px -30px rgba(52, 211, 153, 0.22);
+    overflow: hidden;
+    position: relative;
+  }
+  .pipe-card.is-blocked {
+    box-shadow: var(--shadow-lg), 0 0 80px -30px rgba(251, 113, 133, 0.26);
+  }
+  .pipe-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 11px 16px;
+    background: rgba(9, 13, 22, 0.65);
+    border-bottom: 1px solid var(--border);
+  }
+  .win-dots { display: inline-flex; gap: 6px; align-items: center; }
+  .win-dots i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: rgba(148, 163, 184, 0.25);
+    display: block;
+  }
+  .win-dots i:first-child { background: rgba(251, 113, 133, 0.55); }
+  .win-dots i:nth-child(2) { background: rgba(251, 191, 36, 0.55); }
+  .win-dots i:nth-child(3) { background: rgba(52, 211, 153, 0.55); }
+  .pipe-cmd {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pipe-replay-btn {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--ink2);
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 3px 10px;
+    cursor: pointer;
+    transition: border-color 0.15s, color 0.15s;
+    flex-shrink: 0;
+  }
+  .pipe-replay-btn:hover { color: var(--ink); border-color: var(--copper-border); }
+
+  .pipe-body { padding: 16px; }
+  .pipe-toggle {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 3px;
+    margin-bottom: 14px;
+  }
+  .pipe-toggle button {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 6px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+  }
+  .pipe-toggle button.active.clean {
+    background: var(--emerald-dim);
+    color: var(--emerald);
+    box-shadow: 0 0 0 1px var(--emerald-border) inset;
+  }
+  .pipe-toggle button.active.attack {
+    background: var(--rose-dim);
+    color: var(--rose);
+    box-shadow: 0 0 0 1px var(--rose-border) inset;
+  }
+
+  .pipe-stages {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .pipe-node {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: rgba(9, 13, 22, 0.52);
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s, transform 0.15s;
+  }
+  .pipe-node:hover { border-color: var(--border-strong); }
+  .pipe-node-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .stage-idx {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    width: 22px;
+    height: 22px;
+    border-radius: 7px;
+    display: grid;
+    place-items: center;
+    background: rgba(148, 163, 184, 0.08);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    flex-shrink: 0;
+    transition: all 0.2s;
+  }
+  .stage-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.25;
+  }
+  .stage-sub {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--muted);
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .stage-badge {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    background: rgba(148, 163, 184, 0.05);
+    flex-shrink: 0;
+    letter-spacing: 0.03em;
+    transition: all 0.2s;
+  }
+  .pipe-node.active-step {
+    border-color: var(--copper-border);
+    background: rgba(232, 140, 79, 0.08);
+  }
+  .pipe-node.active-step .stage-idx {
+    background: var(--copper-dim);
+    border-color: var(--copper-border);
+    color: var(--copper);
+  }
+  .pipe-node.active-step .stage-badge {
+    color: var(--copper-bright);
+    border-color: var(--copper-border);
+    background: var(--copper-dim);
+  }
+  .pipe-node.passed {
+    border-color: rgba(52, 211, 153, 0.28);
+    background: rgba(52, 211, 153, 0.055);
+  }
+  .pipe-node.passed .stage-idx {
+    background: var(--emerald-dim);
+    border-color: var(--emerald-border);
+    color: var(--emerald);
+  }
+  .pipe-node.passed .stage-badge {
+    color: var(--emerald);
+    border-color: var(--emerald-border);
+    background: var(--emerald-dim);
+  }
+  .pipe-node.failed {
+    border-color: rgba(251, 113, 133, 0.42);
+    background: rgba(251, 113, 133, 0.08);
+  }
+  .pipe-node.failed .stage-idx {
+    background: var(--rose-dim);
+    border-color: var(--rose-border);
+    color: var(--rose);
+  }
+  .pipe-node.failed .stage-badge {
+    color: var(--rose);
+    border-color: var(--rose-border);
+    background: var(--rose-dim);
+  }
+  .pipe-node.aborted {
+    opacity: 0.55;
+  }
+
+  /* 5-Kernel Consensus Cluster inside Pipeline Card */
+  .kernel-cluster {
+    border: 1px solid var(--border);
+    background: rgba(9, 13, 22, 0.45);
+    border-radius: 10px;
+    padding: 9px 11px 10px;
+  }
+  .kernel-cluster-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  .kernel-cluster-head strong { color: var(--ink2); font-weight: 600; }
+  .kernel-grid-5 {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .k-chip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    border-radius: 7px;
+    padding: 5.5px 10px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    min-width: 0;
+  }
+  .k-chip-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .k-chip .k-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: rgba(148, 163, 184, 0.35);
+    flex-shrink: 0;
+    transition: all 0.2s ease;
+  }
+  .k-chip .k-name {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink2);
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+  .k-chip .k-lang {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .k-chip .k-status {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    font-weight: 700;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+    flex-shrink: 0;
+  }
+  .k-chip.checking {
+    border-color: var(--copper-border);
+    background: var(--copper-dim);
+  }
+  .k-chip.checking .k-dot {
+    background: var(--copper);
+    box-shadow: 0 0 8px var(--copper);
+  }
+  .k-chip.checking .k-name,
+  .k-chip.checking .k-status { color: var(--copper-bright); }
+  .k-chip.ok {
+    border-color: var(--emerald-border);
+    background: var(--emerald-dim);
+  }
+  .k-chip.ok .k-dot {
+    background: var(--emerald);
+    box-shadow: 0 0 8px var(--emerald);
+  }
+  .k-chip.ok .k-name,
+  .k-chip.ok .k-status { color: var(--emerald); }
+  .k-chip.bad {
+    border-color: var(--rose-border);
+    background: var(--rose-dim);
+  }
+  .k-chip.bad .k-dot {
+    background: var(--rose);
+    box-shadow: 0 0 8px var(--rose);
+  }
+  .k-chip.bad .k-name,
+  .k-chip.bad .k-status { color: var(--rose); }
+  .k-chip.skip { opacity: 0.48; }
+
+  .pipe-progress {
+    height: 3px;
+    background: rgba(148, 163, 184, 0.12);
+    border-radius: 999px;
+    overflow: hidden;
+    margin: 12px 0 10px;
+  }
+  .pipe-progress-bar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--copper), var(--emerald));
+    border-radius: 999px;
+    transition: width 0.35s ease, background 0.2s ease;
+  }
+  .pipe-progress-bar.blocked {
+    background: linear-gradient(90deg, var(--copper), var(--rose));
+  }
+
+  .pipe-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+  .pipe-footer .pf-msg {
+    color: var(--ink2);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pipe-footer .pf-verdict {
+    font-weight: 700;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    flex-shrink: 0;
+    letter-spacing: 0.04em;
+  }
+  .pipe-footer.signed {
+    border-color: var(--emerald-border);
+    background: var(--emerald-dim);
+  }
+  .pipe-footer.signed .pf-msg { color: var(--ink); }
+  .pipe-footer.signed .pf-verdict {
+    background: rgba(52, 211, 153, 0.2);
+    color: var(--emerald);
+  }
+  .pipe-footer.blocked {
+    border-color: var(--rose-border);
+    background: var(--rose-dim);
+  }
+  .pipe-footer.blocked .pf-msg { color: var(--ink); }
+  .pipe-footer.blocked .pf-verdict {
+    background: rgba(251, 113, 133, 0.2);
+    color: var(--rose);
+  }
+  .pipe-footer.running .pf-verdict {
+    background: var(--copper-dim);
+    color: var(--copper);
+  }
+
+  /* ---------- Section Headings ---------- */
+  .section-band {
+    padding: 64px 0;
+    border-top: 1px solid var(--border);
+    position: relative;
+    z-index: 1;
+  }
+  .section-head {
+    max-width: 680px;
+    margin-bottom: 32px;
+  }
+  .section-eyebrow {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--copper);
+    margin-bottom: 8px;
+  }
+  .section-head h2 {
+    margin: 0 0 8px;
+    font-size: clamp(24px, 3vw, 34px);
+    letter-spacing: -0.03em;
+    font-weight: 720;
+    line-height: 1.12;
+  }
+  .section-head p {
+    margin: 0;
+    color: var(--ink2);
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
+  /* ---------- Why 5 Kernels (3-Card Narrative Strip) ---------- */
+  .why-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+  .why-card {
+    background: linear-gradient(180deg, rgba(17, 24, 39, 0.78) 0%, rgba(11, 17, 30, 0.85) 100%);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    transition: border-color 0.18s ease, transform 0.18s ease;
+  }
+  .why-card:hover {
+    border-color: var(--copper-border);
+    transform: translateY(-2px);
+  }
+  .why-icon-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .why-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--copper);
+  }
+  .why-icon.emerald { color: var(--emerald); border-color: var(--emerald-border); background: var(--emerald-dim); }
+  .why-icon.copper { color: var(--copper); border-color: var(--copper-border); background: var(--copper-dim); }
+  .why-icon.sky { color: var(--sky); border-color: var(--sky-border); background: var(--sky-dim); }
+  .why-num {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+  }
+  .why-card h3 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 680;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .why-card p {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--ink2);
+  }
+  .why-card code {
+    font-family: var(--mono);
+    font-size: 0.88em;
+    color: var(--ink);
+    background: rgba(148, 163, 184, 0.1);
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+
+  /* ---------- Modernized Drypoint Studio Workbench ---------- */
+  .workbench {
+    background: var(--bg-elev);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+    overflow: hidden;
+  }
+  .wb-chrome {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 18px;
+    background: rgba(9, 13, 22, 0.72);
+    border-bottom: 1px solid var(--border);
+  }
+  .wb-chrome-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  .wb-cmd {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--ink2);
+    background: rgba(148, 163, 184, 0.07);
+    border: 1px solid var(--border);
+    padding: 3px 10px;
+    border-radius: 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .wb-offline-pill {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 7px 13px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--emerald);
+    background: var(--emerald-dim);
+    border: 1px solid var(--emerald-border);
+    padding: 3px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .wb-offline-pill::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--emerald);
+  }
+
+  .wb-tabs-bar {
+    padding: 14px 18px 0;
+    background: var(--bg-elev);
+    border-bottom: 1px solid var(--border);
+  }
+  nav.tabs {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--panel);
-    color: var(--ink);
-    text-decoration: none;
-    font-size: 12.5px;
+    border-radius: 12px;
+    margin-bottom: 14px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  nav.tabs::-webkit-scrollbar { display: none; }
+  nav.tabs button {
+    flex: 1 0 auto;
+    font-family: var(--sans);
+    font-size: 13px;
     font-weight: 600;
-    transition: border-color .15s, background .15s;
+    letter-spacing: -0.01em;
+    color: var(--ink2);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 9px 14px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    white-space: nowrap;
   }
-  .btn-link:hover { border-color: var(--copper); background: var(--panel-alt); }
-  .btn-link.primary {
+  nav.tabs button:hover {
+    color: var(--ink);
+    background: rgba(255, 255, 255, 0.04);
+  }
+  nav.tabs button.active {
+    color: var(--ink);
+    background: linear-gradient(180deg, rgba(232, 140, 79, 0.18), rgba(232, 140, 79, 0.09));
+    border-color: var(--copper-border);
+    box-shadow: 0 2px 10px -4px rgba(232, 140, 79, 0.35);
+  }
+
+  .wb-body { padding: 22px; }
+  .panel { display: none; animation: panelIn 0.2s ease-out; }
+  .panel.active { display: block; }
+  @keyframes panelIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .panel-head { margin-bottom: 18px; }
+  .panel-head h3 {
+    margin: 0 0 4px;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .panel-head h3 code {
+    font-family: var(--mono);
+    font-size: 0.85em;
+    color: var(--copper-bright);
     background: var(--copper-dim);
-    border-color: rgba(224, 147, 93, 0.45);
-    color: var(--copper);
+    padding: 1px 6px;
+    border-radius: 5px;
+    margin-left: 4px;
   }
-  .pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .panel-head .sub {
+    color: var(--ink2);
+    font-size: 13.5px;
+    margin: 0;
+    line-height: 1.5;
+  }
+  .panel-head .sub code {
+    font-family: var(--mono);
+    font-size: 0.88em;
+    color: var(--ink);
+    background: rgba(148, 163, 184, 0.1);
+    padding: 1px 4px;
+    border-radius: 4px;
+  }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .grid-asymm { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 20px; }
+  .grid-2 > *, .grid-asymm > * { min-width: 0; }
+
+  /* Symmetric 4 x 2 Preset Grid (Tab 1) */
+  .preset-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .preset-btn {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 9px 11px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink2);
+    cursor: pointer;
+    transition: all 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    text-align: left;
+    min-width: 0;
+  }
+  .preset-btn span.p-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .preset-btn:hover {
+    color: var(--ink);
+    border-color: var(--border-strong);
+    background: var(--panel-alt);
+  }
+  .preset-btn .p-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--muted);
+  }
+  .preset-btn.clean .p-dot { background: var(--emerald); }
+  .preset-btn.attack .p-dot { background: var(--rose); }
+  .preset-btn.clean { border-color: rgba(52, 211, 153, 0.28); }
+  .preset-btn.attack { border-color: rgba(251, 113, 133, 0.22); }
+  .preset-btn.active {
+    color: var(--ink);
+    border-color: var(--copper);
+    background: var(--copper-dim);
+    box-shadow: 0 0 0 1px rgba(232, 140, 79, 0.22) inset;
+  }
+  .preset-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .preset-row .preset-btn { padding: 7px 12px; }
+
+  /* Pills */
   .pill {
     font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
     font-size: 11px;
     font-weight: 600;
     padding: 3px 10px;
     border-radius: 999px;
     border: 1px solid var(--border);
-    background: var(--panel);
-    color: var(--ink2);
-  }
-  .pill.copper { color: var(--copper); border-color: rgba(224,147,93,.4); background: var(--copper-dim); }
-  .pill.green { color: var(--green); border-color: rgba(63,185,80,.4); background: var(--green-dim); }
-  .pill.red { color: var(--red); border-color: rgba(248,81,73,.4); background: var(--red-dim); }
-  .pill.blue { color: var(--blue); border-color: rgba(88,166,255,.4); background: var(--blue-dim); }
-  .pill.amber { color: var(--amber); border-color: rgba(227,179,65,.4); background: var(--amber-dim); }
-
-  /* Tabs */
-  nav.tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin: 24px 0 20px;
-    border-bottom: 1px solid var(--border);
-    padding-bottom: 10px;
-  }
-  nav.tabs button {
-    font-family: var(--sans);
-    font-size: 13.5px;
-    font-weight: 600;
-    color: var(--ink2);
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 8px;
-    padding: 8px 14px;
-    cursor: pointer;
-    transition: all .15s;
-  }
-  nav.tabs button:hover { color: var(--ink); background: var(--panel); }
-  nav.tabs button.active {
-    color: var(--copper);
-    background: var(--copper-dim);
-    border-color: rgba(224, 147, 93, 0.45);
-  }
-
-  .panel { display: none; animation: fade .18s ease-out; }
-  .panel.active { display: block; }
-  @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-
-  .card {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 18px 20px;
-  }
-  .card h2 {
-    margin: 0 0 4px;
-    font-size: 17px;
-    font-weight: 700;
-  }
-  .card .sub {
-    color: var(--ink2);
-    font-size: 13px;
-    margin: 0 0 14px;
-  }
-  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  .grid-asymm { display: grid; grid-template-columns: 1.05fr 1fr; gap: 16px; }
-  .grid-2 > *, .grid-asymm > * { min-width: 0; }
-  .card { min-width: 0; overflow-x: clip; }
-  .toggle-row { flex-wrap: wrap; gap: 8px; }
-  .verdict-box { flex-wrap: wrap; }
-  .fmt-toggle { flex-wrap: wrap; max-width: 100%; }
-  #tv-svg-wrap svg { max-width: 100%; height: auto; }
-  @media (max-width: 860px) {
-    .grid-2, .grid-asymm { grid-template-columns: 1fr; }
-  }
-
-  /* Presets */
-  .preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-  .preset-btn {
-    font-family: var(--mono);
-    font-size: 11px;
-    padding: 5px 10px;
-    border-radius: 6px;
-    border: 1px solid var(--border);
     background: var(--surface);
     color: var(--ink2);
-    cursor: pointer;
-    transition: all .12s;
+    white-space: nowrap;
   }
-  .preset-btn:hover { color: var(--ink); border-color: var(--copper); }
-  .preset-btn.clean { border-color: rgba(63,185,80,.35); color: var(--green); }
-  .preset-btn.attack { border-color: rgba(248,81,73,.3); }
+  .pill.copper { color: var(--copper-bright); border-color: var(--copper-border); background: var(--copper-dim); }
+  .pill.green { color: var(--emerald); border-color: var(--emerald-border); background: var(--emerald-dim); }
+  .pill.red { color: var(--rose); border-color: var(--rose-border); background: var(--rose-dim); }
+  .pill.blue { color: var(--sky); border-color: var(--sky-border); background: var(--sky-dim); }
+  .pill.amber { color: var(--amber); border-color: var(--amber-border); background: var(--amber-dim); }
 
-  textarea, pre.code, input[type="text"], input[type="search"] {
+  /* Syntax-tinted Lean Editor */
+  .code-shell {
+    position: relative;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    overflow: hidden;
+    transition: border-color 0.15s;
+  }
+  .code-shell:focus-within {
+    border-color: var(--copper);
+    box-shadow: 0 0 0 3px rgba(232, 140, 79, 0.12);
+  }
+  .code-shell-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(17, 24, 39, 0.55);
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .editor-stack {
+    position: relative;
+    min-height: 250px;
+  }
+  .editor-stack pre.hl-layer,
+  .editor-stack textarea {
+    margin: 0;
+    padding: 14px 16px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.6;
+    tab-size: 2;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    word-break: normal;
+    border: 0;
+    border-radius: 0;
+    width: 100%;
+    min-height: 250px;
+  }
+  .editor-stack pre.hl-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    color: var(--ink);
+    background: transparent;
+  }
+  .editor-stack textarea {
+    position: relative;
+    z-index: 1;
+    background: transparent;
+    color: transparent;
+    caret-color: var(--copper-bright);
+    resize: vertical;
+    outline: none;
+    min-height: 250px;
+  }
+  .editor-stack textarea::selection {
+    background: rgba(232, 140, 79, 0.30);
+    color: transparent;
+  }
+
+  /* Syntax Token Colors */
+  .tok-cmt { color: #64748b; font-style: italic; }
+  .tok-str { color: #fbbf24; }
+  .tok-kw  { color: #f4aa74; font-weight: 600; }
+  .tok-ty  { color: #60a5fa; }
+  .tok-num { color: #34d399; }
+  .tok-bad {
+    color: #fda4af;
+    background: rgba(251, 113, 133, 0.18);
+    border-radius: 3px;
+    padding: 0 2px;
+    text-decoration: underline wavy rgba(251, 113, 133, 0.7);
+  }
+  .tok-guil { color: #c084fc; }
+
+  /* Plain inputs & pre */
+  textarea.plain, pre.code, input[type="text"], input[type="search"] {
     width: 100%;
     font-family: var(--mono);
     font-size: 12.5px;
     background: var(--surface);
     color: var(--ink);
-    border: 1px solid var(--border);
-    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
     padding: 12px 14px;
     outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
   }
-  textarea { min-height: 220px; resize: vertical; line-height: 1.55; }
-  textarea:focus, input[type="search"]:focus { border-color: var(--copper); }
+  textarea.plain { min-height: 210px; resize: vertical; line-height: 1.55; }
+  textarea.plain:focus, input[type="text"]:focus, input[type="search"]:focus {
+    border-color: var(--copper);
+    box-shadow: 0 0 0 3px rgba(232, 140, 79, 0.12);
+  }
   pre.code {
     margin: 0;
     overflow-x: auto;
-    line-height: 1.5;
-    max-height: 410px;
+    line-height: 1.55;
+    max-height: 420px;
     white-space: pre;
+    font-variant-numeric: tabular-nums;
+  }
+  .code-shell pre.code {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
   }
 
+  /* Verdict Cards */
   .verdict-box {
-    border-radius: 10px;
-    padding: 14px 16px;
+    border-radius: var(--radius-md);
+    padding: 16px 18px;
     border: 1px solid var(--border);
-    margin-bottom: 12px;
+    margin-bottom: 14px;
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
     gap: 12px;
   }
-  .verdict-box.pass { background: var(--green-dim); border-color: rgba(63,185,80,.45); }
-  .verdict-box.fail { background: var(--red-dim); border-color: rgba(248,81,73,.45); }
-  .verdict-title { font-weight: 700; font-size: 15px; }
-  .verdict-box.pass .verdict-title { color: var(--green); }
-  .verdict-box.fail .verdict-title { color: var(--red); }
+  .verdict-box.pass {
+    background: linear-gradient(135deg, rgba(52, 211, 153, 0.12), rgba(52, 211, 153, 0.05));
+    border-color: var(--emerald-border);
+  }
+  .verdict-box.fail {
+    background: linear-gradient(135deg, rgba(251, 113, 133, 0.13), rgba(251, 113, 133, 0.05));
+    border-color: var(--rose-border);
+  }
+  .verdict-title {
+    font-weight: 700;
+    font-size: 15.5px;
+    letter-spacing: -0.015em;
+    margin-bottom: 2px;
+  }
+  .verdict-box.pass .verdict-title { color: var(--emerald); }
+  .verdict-box.fail .verdict-title { color: var(--rose); }
+  .verdict-sub { font-size: 12.5px; color: var(--ink2); }
+
+  .note-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 14px 16px;
+    font-size: 13px;
+    color: var(--ink2);
+    line-height: 1.55;
+  }
+  .note-box strong {
+    color: var(--ink);
+    display: block;
+    margin-bottom: 4px;
+    font-size: 12.5px;
+    letter-spacing: 0.01em;
+  }
 
   /* Sliders */
-  .control { margin-bottom: 11px; }
+  .control { margin-bottom: 12px; }
   .control label {
     display: flex;
     justify-content: space-between;
-    font-size: 12.5px;
+    font-size: 12px;
     color: var(--ink2);
-    margin-bottom: 4px;
+    margin-bottom: 5px;
     font-family: var(--mono);
   }
-  .control label strong { color: var(--ink); }
+  .control label strong {
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
   input[type="range"] {
     width: 100%;
     accent-color: var(--copper);
     cursor: pointer;
+    height: 6px;
   }
 
-  .check-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
-  @media (max-width: 560px) { .check-list { grid-template-columns: 1fr; } }
+  .check-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 12px;
+  }
   .check-item {
     font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
     font-size: 11.5px;
-    padding: 7px 10px;
-    border-radius: 7px;
+    padding: 8px 11px;
+    border-radius: var(--radius-sm);
     border: 1px solid var(--border);
     background: var(--surface);
     display: flex;
     justify-content: space-between;
     gap: 8px;
+    min-width: 0;
   }
-  .check-item.ok { border-color: rgba(63,185,80,.35); color: var(--green); }
-  .check-item.bad { border-color: rgba(248,81,73,.45); color: var(--red); }
+  .check-item span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .check-item strong { flex-shrink: 0; }
+  .check-item.ok { border-color: var(--emerald-border); color: var(--emerald); background: rgba(52, 211, 153, 0.05); }
+  .check-item.bad { border-color: var(--rose-border); color: var(--rose); background: rgba(251, 113, 133, 0.06); }
 
   /* Toggles */
+  .section-mini-label {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.09em;
+    color: var(--copper);
+    margin: 0 0 8px;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
   .toggle-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 13px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     background: var(--surface);
     margin-bottom: 8px;
     font-family: var(--mono);
     font-size: 12.5px;
   }
-  .toggle-row span.meta { color: var(--ink2); font-size: 11px; font-family: var(--sans); margin-left: 8px; }
+  .toggle-row span.meta {
+    color: var(--muted);
+    font-size: 11.5px;
+    font-family: var(--sans);
+    margin-left: 8px;
+  }
   .switch { position: relative; display: inline-block; width: 42px; height: 22px; flex-shrink: 0; }
   .switch input { opacity: 0; width: 0; height: 0; }
   .slider {
     position: absolute; cursor: pointer; inset: 0;
-    background: #30363d; border-radius: 22px; transition: .15s;
+    background: #283548; border-radius: 22px; transition: 0.16s;
   }
-  .slider:before {
+  .slider::before {
     content: ""; position: absolute; height: 16px; width: 16px;
-    left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: .15s;
+    left: 3px; bottom: 3px; background: #eef2f7; border-radius: 50%; transition: 0.16s;
   }
-  .switch input:checked + .slider { background: var(--green); }
-  .switch input.danger:checked + .slider { background: var(--red); }
-  .switch input:checked + .slider:before { transform: translateX(20px); }
+  .switch input:checked + .slider { background: var(--emerald); }
+  .switch input.danger:checked + .slider { background: var(--rose); }
+  .switch input:checked + .slider::before { transform: translateX(20px); }
 
-  .fmt-toggle { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 12px; }
-  .fmt-toggle button {
-    font-family: var(--mono); font-size: 11.5px; padding: 6px 12px;
-    background: var(--surface); color: var(--ink2); border: 0; cursor: pointer;
+  .fmt-toggle {
+    display: inline-flex;
+    flex-wrap: wrap;
+    max-width: 100%;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    background: var(--surface);
   }
-  .fmt-toggle button.active { background: var(--copper-dim); color: var(--copper); font-weight: 700; }
+  .fmt-toggle button {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 7px 12px;
+    background: transparent;
+    color: var(--ink2);
+    border: 0;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .fmt-toggle button:hover { color: var(--ink); }
+  .fmt-toggle button.active {
+    background: var(--copper-dim);
+    color: var(--copper-bright);
+  }
+
+  .demo-warning {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--amber-border);
+    background: var(--amber-dim);
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+    color: var(--ink2);
+    line-height: 1.45;
+  }
+  .demo-warning strong { color: var(--amber); }
+  .demo-warning code {
+    font-family: var(--mono);
+    font-size: 0.92em;
+    color: var(--ink);
+  }
 
   .copy-btn {
-    font-family: var(--mono); font-size: 11px; padding: 4px 10px;
-    background: var(--panel-alt); color: var(--ink);
-    border: 1px solid var(--border); border-radius: 6px; cursor: pointer;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 5px 11px;
+    background: var(--panel-alt);
+    color: var(--ink);
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    cursor: pointer;
+    transition: border-color 0.15s, color 0.15s, background 0.15s;
   }
-  .copy-btn:hover { border-color: var(--copper); color: var(--copper); }
-  .action-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .copy-btn:hover { border-color: var(--copper); color: var(--copper-bright); }
+  .copy-btn.accent {
+    border-color: var(--copper-border);
+    background: var(--copper-dim);
+    color: var(--copper-bright);
+  }
+  .action-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-top: 10px;
+  }
+
   .drop-zone {
-    border: 1.5px dashed var(--border);
-    border-radius: 10px;
-    padding: 12px 14px;
+    border: 1.5px dashed var(--border-strong);
+    border-radius: var(--radius-md);
+    padding: 13px 15px;
     background: var(--surface);
     color: var(--ink2);
     font-size: 12.5px;
@@ -330,17 +1355,18 @@
     justify-content: space-between;
     gap: 10px;
     margin-bottom: 10px;
-    transition: border-color .15s, background .15s;
+    transition: border-color 0.15s, background 0.15s;
   }
   .drop-zone.drag { border-color: var(--copper); background: var(--copper-dim); color: var(--ink); }
   .drop-zone input[type="file"] { display: none; }
   .field-label {
     font-family: var(--mono);
-    font-size: 11px;
-    color: var(--ink2);
+    font-size: 10.5px;
+    color: var(--muted);
     display: block;
-    margin: 10px 0 5px;
-    letter-spacing: 0.4px;
+    margin: 12px 0 5px;
+    letter-spacing: 0.06em;
+    font-weight: 700;
   }
   .key-badge {
     font-family: var(--mono);
@@ -349,295 +1375,957 @@
     word-break: break-all;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 6px 9px;
-    margin-top: 6px;
+    border-radius: var(--radius-sm);
+    padding: 8px 11px;
+    margin-top: 10px;
+    line-height: 1.45;
   }
+  #tv-svg-wrap svg { max-width: 100%; height: auto; display: block; }
 
-  /* Module Grid */
-  .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; align-items: center; }
-  .filter-bar input[type="search"] { max-width: 340px; padding: 8px 12px; }
-  .mod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 12px; }
+  /* Tab 4: 87-Theorem Explorer */
+  .filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+    align-items: center;
+  }
+  .filter-bar input[type="search"] {
+    flex: 1 1 260px;
+    max-width: 380px;
+    padding: 9px 13px;
+  }
+  .explorer-cats { display: flex; flex-wrap: wrap; gap: 6px; }
+  .explorer-meta {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 11.5px;
+    color: var(--muted);
+    margin-bottom: 14px;
+  }
+  .mod-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    gap: 12px;
+  }
   .mod-card {
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 14px 16px;
+    border-radius: var(--radius-md);
+    padding: 15px 16px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    transition: border-color .15s;
+    gap: 9px;
+    transition: border-color 0.16s, background 0.16s;
   }
-  .mod-card:hover { border-color: var(--copper); }
-  .mod-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-  .mod-name { font-family: var(--mono); font-weight: 700; font-size: 13.5px; color: var(--ink); text-decoration: none; }
-  .mod-name:hover { color: var(--copper); }
-  .mod-desc { font-size: 12.5px; color: var(--ink2); margin: 0; }
+  .mod-card:hover { border-color: var(--copper-border); background: rgba(17, 24, 39, 0.72); }
+  .mod-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .mod-name {
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 13.5px;
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .mod-name:hover { color: var(--copper-bright); }
+  .mod-desc { font-size: 12.5px; color: var(--ink2); margin: 0; line-height: 1.5; }
   .thm-list { display: flex; flex-wrap: wrap; gap: 5px; }
   .thm-tag {
-    font-family: var(--mono); font-size: 10.5px; padding: 2px 7px;
-    border-radius: 4px; background: var(--panel); color: var(--ink2); border: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 10.5px;
+    padding: 3px 8px;
+    border-radius: 5px;
+    background: var(--panel);
+    color: var(--ink2);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition: border-color 0.14s, color 0.14s, background 0.14s;
   }
+  .thm-tag:hover, .thm-tag.selected {
+    color: var(--ink);
+    border-color: var(--copper-border);
+    background: var(--copper-dim);
+  }
+  .thm-sig-preview {
+    display: none;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    line-height: 1.45;
+    color: var(--emerald);
+    background: rgba(9, 13, 22, 0.9);
+    border: 1px solid var(--emerald-border);
+    border-radius: 6px;
+    padding: 7px 9px;
+    word-break: break-word;
+  }
+  .thm-sig-preview.open { display: block; }
 
+  /* ---------- Install Strip ---------- */
+  .install-strip {
+    margin-top: 40px;
+    background: linear-gradient(135deg, rgba(17, 24, 39, 0.92), rgba(11, 17, 30, 0.96));
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    padding: 22px 26px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+  }
+  .install-copy h3 {
+    margin: 0 0 4px;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .install-copy p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--ink2);
+  }
+  .install-cmd {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--bg);
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--ink);
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .install-cmd .prompt { color: var(--copper); user-select: none; }
+  .install-cmd .cmd-txt { white-space: nowrap; }
+
+  /* ---------- Footer ---------- */
   footer.site-foot {
-    margin-top: 36px;
-    padding-top: 18px;
+    margin-top: 48px;
+    padding: 28px 0 48px;
     border-top: 1px solid var(--border);
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    gap: 10px;
+    align-items: center;
+    gap: 16px;
     font-size: 12.5px;
     color: var(--muted);
   }
-  footer.site-foot a { color: var(--copper); text-decoration: none; }
-  footer.site-foot a:hover { text-decoration: underline; }
+  .foot-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+  }
+  footer.site-foot a {
+    color: var(--ink2);
+    text-decoration: none;
+    transition: color 0.15s;
+  }
+  footer.site-foot a:hover { color: var(--copper-bright); }
+
+  /* ---------- Responsive ---------- */
+  @media (max-width: 980px) {
+    .hero-grid { grid-template-columns: 1fr; gap: 36px; }
+    .hero-copy { max-width: 640px; }
+    .why-grid { grid-template-columns: 1fr; }
+    .grid-2, .grid-asymm { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 820px) {
+    .preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 680px) {
+    .container, .topbar-inner { padding: 0 16px; }
+    .brand-ver, .nav-sep, .topnav a.hide-sm { display: none; }
+    .topnav a { padding: 6px 9px; font-size: 12.5px; }
+    section.hero { padding: 30px 0 40px; }
+    .hero-copy h1 { font-size: 34px; }
+    .hero-lead { font-size: 15px; }
+    .stat-strip { gap: 12px; }
+    .stat-val { font-size: 22px; }
+    .wb-body { padding: 14px; }
+    .wb-tabs-bar { padding: 12px 14px 0; }
+    .check-list { grid-template-columns: 1fr; }
+    .pipe-toggle button { font-size: 10px; padding: 6px 6px; }
+    .install-strip { padding: 18px; }
+    .wb-cmd { max-width: 170px; }
+    .pipe-cmd { max-width: 165px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
 </style>
 </head>
 <body>
+<div class="page-bg">
 
-<header class="hero">
-  <div class="hero-inner">
-    <div class="eyebrow">Drypoint Studio &nbsp;/&nbsp; Interactive Browser Demo</div>
-    <div class="hero-row">
-      <div>
-        <h1>drypoint <span class="accent">studio</span></h1>
-        <p class="lead">Test the hardened Lean 4 static gate, generate exact-rational measured-TV certificates, inspect 5-kernel unanimous Ed25519 witness attestations, and explore all 16 zero-<code>sorry</code> modules — completely offline in your browser.</p>
-      </div>
-      <div class="links">
-        <a class="btn-link primary" href="https://github.com/david-engelmann/drypoint">GitHub Repo</a>
-        <a class="btn-link" href="https://crates.io/crates/drypoint-gate">crates.io</a>
-        <a class="btn-link" href="https://docs.rs/drypoint-gate">docs.rs</a>
-      </div>
-    </div>
-    <div class="pills">
-      <span class="pill copper">v0.4.0</span>
-      <span class="pill blue">Lean 4.36.0 + Mathlib</span>
-      <span class="pill green">16 Modules · 87 Theorems</span>
-      <span class="pill amber">5-Kernel Paranoid</span>
-      <span class="pill">Apache-2.0</span>
-    </div>
+<!-- SLIM STICKY TOPBAR -->
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="2" y="2" width="20" height="20" rx="5.5" fill="#111827" stroke="rgba(232,140,79,0.5)" stroke-width="1.3"/>
+        <path d="M7 17L17 7" stroke="#e88c4f" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M13 7H17V11" stroke="#34d399" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="7.5" cy="16.5" r="1.6" fill="#e88c4f"/>
+      </svg>
+      <span>drypoint</span>
+      <span class="brand-ver">v0.4.0</span>
+    </a>
+    <nav class="topnav" aria-label="Primary">
+      <a href="#how-it-works" class="hide-sm">How it works</a>
+      <a href="#studio">Studio</a>
+      <a href="#studio" data-jump-tab="explorer">Theorems</a>
+      <span class="nav-sep" aria-hidden="true"></span>
+      <a href="https://github.com/david-engelmann/drypoint" class="ext-link">GitHub</a>
+      <a href="https://crates.io/crates/drypoint-gate" class="ext-link hide-sm">crates.io</a>
+      <a href="https://docs.rs/drypoint-gate" class="ext-link hide-sm">docs.rs</a>
+    </nav>
   </div>
 </header>
 
-<main class="wrap">
-  <nav class="tabs" role="tablist">
-    <button class="active" data-tab="gate" role="tab">1. Static Gate Playground</button>
-    <button data-tab="tv" role="tab">2. Measured-TV &amp; Solution.lean</button>
-    <button data-tab="replay" role="tab">3. 5-Kernel Replay &amp; Live Signer</button>
-    <button data-tab="explorer" role="tab">4. 16-Module Theorem Explorer</button>
-    <button data-tab="verify" role="tab">5. Verify Attestation</button>
-  </nav>
-
-  <!-- TAB 1: STATIC GATE PLAYGROUND -->
-  <section id="tab-gate" class="panel active">
-    <div class="card">
-      <h2>Live Hardened Static Gate (<code>drypoint audit-lean</code>)</h2>
-      <p class="sub">Faithful client-side port of <code>crates/drypoint-gate/src/lexer.rs</code>: handles nested comments, char literals, guillemets (<code>&laquo;...&raquo;</code>), recursive <code>s!"..."</code> interpolation scanning, and zero <code>set_option</code> line swallowing.</p>
-      <div class="preset-row" id="gate-presets"></div>
-      <div class="grid-asymm">
-        <div>
-          <textarea id="gate-input" spellcheck="false"></textarea>
-        </div>
-        <div>
-          <div id="gate-verdict" class="verdict-box pass">
-            <div>
-              <div class="verdict-title" id="gate-verdict-title">PASS — Static gate cleared</div>
-              <div style="font-size:12px;color:var(--ink2)" id="gate-verdict-sub">0 violations detected before invoking Lean kernel</div>
-            </div>
-            <span class="pill" id="gate-tokens">0 tokens</span>
+<main>
+  <!-- 2-COLUMN ABOVE-THE-FOLD HERO -->
+  <section class="hero">
+    <div class="container">
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <div class="eyebrow-pill">
+            <span class="eyebrow-dot" aria-hidden="true"></span>
+            <span class="tabular">Lean 4.36.0 + Mathlib &middot; v0.4.0</span>
           </div>
-          <div id="gate-violations" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;"></div>
-          <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 14px;font-size:12.5px;color:var(--ink2);">
-            <strong style="color:var(--ink);display:block;margin-bottom:4px;">Why this check matters</strong>
-            <span id="gate-note">Clean proof code uses only standard Lean syntax, signed rationals (<code>&#x211A;</code>), and total declarations.</span>
+          <h1>
+            Prove the update
+            <span class="grad">before it touches weights.</span>
+          </h1>
+          <p class="hero-lead">
+            A zero-<code>sorry</code> Lean 4.36.0 theorem library paired with a fail-closed Rust verifier. Every certificate must clear a hardened static lexer, five independent kernels, and an anti-vacuity canary before an Ed25519 signature is minted.
+          </p>
+          <div class="hero-ctas">
+            <a href="#studio" class="cta-pill primary" data-jump-tab="gate">Launch static gate</a>
+            <a href="#studio" class="cta-pill secondary" data-jump-tab="explorer">Browse 87 theorems</a>
+          </div>
+          <div class="stat-strip">
+            <div class="stat-item">
+              <div class="stat-val copper">87</div>
+              <div class="stat-lbl">Zero-sorry theorems</div>
+            </div>
+            <div class="stat-item">
+              <div class="stat-val emerald">5</div>
+              <div class="stat-lbl">Independent kernels</div>
+            </div>
+            <div class="stat-item">
+              <div class="stat-val">3</div>
+              <div class="stat-lbl">Permitted axioms</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN: INTERACTIVE ANIMATED 5-KERNEL CONSENSUS PIPELINE -->
+        <div class="pipe-card" id="hero-pipe-card" aria-label="Interactive 5-kernel verification pipeline">
+          <div class="pipe-topbar">
+            <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="pipe-cmd">drypoint check --paranoid</span>
+            <button type="button" class="pipe-replay-btn" id="pipe-replay-btn" title="Replay animation">Replay</button>
+          </div>
+          <div class="pipe-body">
+            <div class="pipe-toggle" role="group" aria-label="Simulation mode">
+              <button type="button" class="active clean" data-pipe-mode="clean">Clean Proof &rarr; SIGNED</button>
+              <button type="button" data-pipe-mode="blocked">sorry / Canary Bypass &rarr; BLOCKED</button>
+            </div>
+
+            <div class="pipe-stages">
+              <div class="pipe-node" data-step="0">
+                <div class="pipe-node-left">
+                  <span class="stage-idx">01</span>
+                  <div style="min-width:0;">
+                    <div class="stage-title">Hardened Static Lexer</div>
+                    <div class="stage-sub">drypoint-gate &middot; comments, s!"...", &laquo;...&raquo;</div>
+                  </div>
+                </div>
+                <span class="stage-badge" data-badge="0">IDLE</span>
+              </div>
+
+              <div class="kernel-cluster">
+                <div class="kernel-cluster-head">
+                  <span>02 &middot; Unanimous 5-Kernel Replay</span>
+                  <strong class="tabular" id="pipe-k-count">0 / 5</strong>
+                </div>
+                <div class="kernel-grid-5">
+                  <div class="k-chip" data-kstep="1"><span class="k-chip-left"><span class="k-dot"></span><span class="k-name">lean4_official</span><span class="k-lang">C++ reference</span></span><span class="k-status">WAIT</span></div>
+                  <div class="k-chip" data-kstep="2"><span class="k-chip-left"><span class="k-dot"></span><span class="k-name">nanoda</span><span class="k-lang">Rust export</span></span><span class="k-status">WAIT</span></div>
+                  <div class="k-chip" data-kstep="3"><span class="k-chip-left"><span class="k-dot"></span><span class="k-name">lean4lean</span><span class="k-lang">Lean-in-Lean</span></span><span class="k-status">WAIT</span></div>
+                  <div class="k-chip" data-kstep="4"><span class="k-chip-left"><span class="k-dot"></span><span class="k-name">con-leche</span><span class="k-lang">Diff. Lean</span></span><span class="k-status">WAIT</span></div>
+                  <div class="k-chip" data-kstep="5"><span class="k-chip-left"><span class="k-dot"></span><span class="k-name">con-ron</span><span class="k-lang">Diff. Rust</span></span><span class="k-status">WAIT</span></div>
+                </div>
+              </div>
+
+              <div class="pipe-node" data-step="6">
+                <div class="pipe-node-left">
+                  <span class="stage-idx">03</span>
+                  <div style="min-width:0;">
+                    <div class="stage-title">Negative Canary</div>
+                    <div class="stage-sub">Anti-vacuity &middot; bad fixture provably false</div>
+                  </div>
+                </div>
+                <span class="stage-badge" data-badge="6">IDLE</span>
+              </div>
+
+              <div class="pipe-node" data-step="7">
+                <div class="pipe-node-left">
+                  <span class="stage-idx">04</span>
+                  <div style="min-width:0;">
+                    <div class="stage-title">Ed25519 Signature</div>
+                    <div class="stage-sub">BLAKE3-pinned &middot; 3-axiom allowlist</div>
+                  </div>
+                </div>
+                <span class="stage-badge" data-badge="7">IDLE</span>
+              </div>
+            </div>
+
+            <div class="pipe-progress" aria-hidden="true">
+              <div class="pipe-progress-bar" id="pipe-progress-bar"></div>
+            </div>
+
+            <div class="pipe-footer running" id="pipe-footer">
+              <span class="pf-msg" id="pipe-footer-msg">Initializing pipeline simulation...</span>
+              <span class="pf-verdict" id="pipe-footer-verdict">READY</span>
+            </div>
           </div>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- TAB 2: MEASURED-TV & SOLUTION.LEAN -->
-  <section id="tab-tv" class="panel">
-    <div class="card">
-      <h2>Measured-TV Envelope &amp; <code>Solution.lean</code> Generator (<code>drypoint generate-solution --measured-tv</code>)</h2>
-      <p class="sub">Adjust per-round measured total-variation drift and watch both the Lean-certified triangle-inequality envelope (<code>total_tv_le_measured_chain</code>) and the exact-rational <code>Solution.lean</code> certificate update live.</p>
-      <div class="grid-asymm">
-        <div>
-          <div class="control">
-            <label><span>Round 1 measured TV</span><strong id="lbl-r1">0.045</strong></label>
-            <input type="range" id="sl-r1" min="0" max="0.10" step="0.001" value="0.045" />
-          </div>
-          <div class="control">
-            <label><span>Round 2 measured TV</span><strong id="lbl-r2">0.032</strong></label>
-            <input type="range" id="sl-r2" min="0" max="0.10" step="0.001" value="0.032" />
-          </div>
-          <div class="control">
-            <label><span>Round 3 measured TV</span><strong id="lbl-r3">0.025</strong></label>
-            <input type="range" id="sl-r3" min="0" max="0.10" step="0.001" value="0.025" />
-          </div>
-          <div class="control">
-            <label><span>Observed total TV vs base</span><strong id="lbl-total">0.074</strong></label>
-            <input type="range" id="sl-total" min="0" max="0.26" step="0.001" value="0.074" />
-          </div>
-          <div class="grid-2">
-            <div class="control">
-              <label><span>Per-round cap (&tau;)</span><strong id="lbl-tau">0.068</strong></label>
-              <input type="range" id="sl-tau" min="0.02" max="0.09" step="0.001" value="0.068" />
+  <!-- WHY 5 KERNELS? (3-CARD NARRATIVE STRIP) -->
+  <section class="section-band" id="how-it-works">
+    <div class="container">
+      <div class="section-head">
+        <div class="section-eyebrow">Why 5 Kernels?</div>
+        <h2>Trust the math, not a single compiler.</h2>
+        <p>Every stage fails closed before an attestation key is ever touched. Removing compiler trust and specification loopholes turns ML weight-update bounds into auditable artifacts.</p>
+      </div>
+      <div class="why-grid">
+        <article class="why-card">
+          <div class="why-icon-row">
+            <div class="why-icon copper" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l7 4v5c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V7l7-4z"/>
+                <path d="M9.5 12l1.8 1.8 3.7-3.8"/>
+              </svg>
             </div>
-            <div class="control">
-              <label><span>Anchor count (&ge; 512)</span><strong id="lbl-anchors">512</strong></label>
-              <input type="range" id="sl-anchors" min="64" max="1024" step="32" value="512" />
+            <span class="why-num">01</span>
+          </div>
+          <h3>Hardened Static Lexer</h3>
+          <p><code>drypoint-gate</code> parses nested <code>/- ... -/</code> comments, char literals, guillemet identifiers (<code>&laquo;--&raquo;</code>), and recursive <code>s!"..."</code> interpolations out-of-process. It never swallows lines after <code>set_option</code> and rejects malformed tokens before spawning Lean.</p>
+        </article>
+        <article class="why-card">
+          <div class="why-icon-row">
+            <div class="why-icon emerald" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"/>
+                <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
+              </svg>
             </div>
+            <span class="why-num">02</span>
           </div>
-          <div id="tv-svg-wrap" style="margin-top:8px;"></div>
-          <div class="check-list" id="tv-checks"></div>
-        </div>
-        <div>
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-            <span style="font-family:var(--mono);font-size:12px;color:var(--copper);font-weight:700;">Generated MeasuredSolution.lean</span>
-            <button class="copy-btn" id="copy-solution">Copy Lean</button>
+          <h3>Unanimous 5-Kernel Replay</h3>
+          <p>No single checker is a point of failure. Proof terms are replayed inside Linux Landlock <code>ABI &ge; 4</code> + <code>bwrap</code> confinement across <code>lean4_official</code>, <code>nanoda</code>, <code>lean4lean</code>, <code>con-leche</code>, and <code>con-ron</code>—admitting only <code>Classical.choice</code>, <code>Quot.sound</code>, and <code>propext</code>.</p>
+        </article>
+        <article class="why-card">
+          <div class="why-icon-row">
+            <div class="why-icon sky" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 9v4"/>
+                <path d="M12 17h.01"/>
+                <path d="M10.3 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+              </svg>
+            </div>
+            <span class="why-num">03</span>
           </div>
-          <pre class="code" id="tv-lean-out"></pre>
-        </div>
+          <h3>Mandatory Negative Canary</h3>
+          <p>A weakened specification can compile cleanly and still prove nothing. Every candidate must pair its safety theorem with an anti-vacuity proof that rejects a bad canary fixture (such as <code>BadMeasuredTVCanary</code>) before signing.</p>
+        </article>
       </div>
     </div>
   </section>
 
-  <!-- TAB 3: 5-KERNEL REPLAY & ATTESTATION INSPECTOR -->
-  <section id="tab-replay" class="panel">
-    <div class="card">
-      <h2>5-Kernel Paranoid Replay &amp; Wire Attestation Inspector (<code>drypoint check --paranoid</code>)</h2>
-      <p class="sub">Toggle any independent Lean 4.36.0 kernel, the anti-vacuity negative canary, or inject a forbidden axiom to verify fail-closed unanimity across <code>drypoint-lean-paranoid-v1</code> and Studio demo envelopes (<code>drypoint-studio-demo-v1</code>).</p>
-      <div class="grid-asymm">
-        <div>
-          <div style="font-family:var(--mono);font-size:11px;letter-spacing:0.8px;color:var(--copper);margin-bottom:8px;font-weight:700;">INDEPENDENT LEAN 4.36.0 KERNELS (5/5 REQUIRED)</div>
-          <div id="kernel-toggles"></div>
-          <div style="font-family:var(--mono);font-size:11px;letter-spacing:0.8px;color:var(--copper);margin:14px 0 8px;font-weight:700;">SOUNDNESS &amp; ANTI-VACUITY GATES</div>
-          <div class="toggle-row">
-            <div><code>negative_canary_rejected</code><span class="meta">Bad canary provably rejected</span></div>
-            <label class="switch"><input type="checkbox" id="tg-canary" checked /><span class="slider"></span></label>
+  <!-- MODERNIZED DRYPOINT STUDIO WORKBENCH -->
+  <section class="section-band" id="studio">
+    <div class="container">
+      <div class="section-head">
+        <div class="section-eyebrow">Drypoint Studio</div>
+        <h2>Interactive Lean 4.36.0 proof workbench.</h2>
+        <p>Attack the live static gate, generate exact-rational <code>MeasuredSolution.lean</code> certificates, sign WebCrypto Ed25519 demo attestations, verify JSON payloads offline, and explore all 87 theorems—zero bytes leave your browser.</p>
+      </div>
+
+      <div class="workbench">
+        <div class="wb-chrome">
+          <div class="wb-chrome-left">
+            <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="wb-cmd" id="wb-cmd-label">drypoint audit-lean Solution.lean</span>
           </div>
-          <div class="toggle-row">
-            <div><code>inject sorryAx</code><span class="meta">Simulate disallowed axiom</span></div>
-            <label class="switch"><input type="checkbox" id="tg-sorry" class="danger" /><span class="slider"></span></label>
-          </div>
-          <div style="margin-top:12px;">
-            <span style="font-family:var(--mono);font-size:11px;color:var(--ink2);display:block;margin-bottom:6px;">ATTESTATION WIRE FORMAT</span>
-            <div class="fmt-toggle">
-              <button class="active" data-fmt="drypoint">drypoint-lean-paranoid-v1</button>
-              <button data-fmt="durer">drypoint-studio-demo-v1 (demo envelope)</button>
-            </div>
-            <div style="margin-top:8px;padding:8px 10px;border:1px solid rgba(227,179,65,.45);background:rgba(227,179,65,.08);border-radius:7px;font-size:11.5px;color:var(--ink2);line-height:1.4;">
-              <strong style="color:var(--amber);">DEMO ONLY:</strong> Browser-signed Studio envelopes use schema <code>drypoint-studio-demo-v1</code> (never <code>durer-lean-paranoid-v1</code>) and are rejected by production <code>durer</code> verifiers.
-            </div>
-            <div class="action-row" style="margin-top:4px;margin-bottom:0;">
-              <button class="copy-btn" id="btn-regen-key">Regenerate Keypair</button>
-              <button class="copy-btn" id="btn-copy-att">Copy JSON</button>
-              <button class="copy-btn" id="btn-send-verifier" style="border-color:rgba(224,147,93,.45);color:var(--copper);">Send to Verifier &rarr;</button>
-            </div>
-            <div class="key-badge" id="replay-key-status">Initializing WebCrypto Ed25519 keypair...</div>
-          </div>
+          <span class="wb-offline-pill">OFFLINE &middot; ZERO NETWORK</span>
         </div>
-        <div>
-          <div id="replay-verdict" class="verdict-box pass">
-            <div>
-              <div class="verdict-title" id="replay-verdict-title">ATTESTATION SIGNED — 5/5 unanimous pass</div>
-              <div style="font-size:12px;color:var(--ink2)" id="replay-verdict-sub">Only standard 3 axioms observed; negative canary verified.</div>
+
+        <div class="wb-tabs-bar">
+          <nav class="tabs" role="tablist" aria-label="Drypoint Studio tabs">
+            <button class="active" data-tab="gate" role="tab" aria-selected="true">1. Static Gate</button>
+            <button data-tab="tv" role="tab" aria-selected="false">2. Measured-TV Proof</button>
+            <button data-tab="replay" role="tab" aria-selected="false">3. 5-Kernel Replay &amp; Signer</button>
+            <button data-tab="explorer" role="tab" aria-selected="false">4. 87-Theorem Explorer</button>
+            <button data-tab="verify" role="tab" aria-selected="false">5. Offline Verifier</button>
+          </nav>
+        </div>
+
+        <div class="wb-body">
+          <!-- TAB 1: STATIC GATE PLAYGROUND -->
+          <section id="tab-gate" class="panel active" role="tabpanel">
+            <div class="panel-head">
+              <h3>Live Hardened Static Gate <code>drypoint audit-lean</code></h3>
+              <p class="sub">Faithful client-side port of <code>crates/drypoint-gate/src/lexer.rs</code>: handles nested comments, char literals, guillemets (<code>&laquo;...&raquo;</code>), recursive <code>s!"..."</code> interpolation scanning, and zero <code>set_option</code> line swallowing.</p>
             </div>
-            <span class="pill green" id="replay-count">5 / 5</span>
-          </div>
-          <div style="font-family:var(--mono);font-size:11px;color:var(--ink2);margin-bottom:6px;" id="replay-sep"></div>
-          <pre class="code" id="replay-json-out"></pre>
+            <div class="preset-grid" id="gate-presets" aria-label="Static gate test presets"></div>
+            <div class="grid-asymm">
+              <div class="code-shell">
+                <div class="code-shell-head">
+                  <span>Candidate.lean</span>
+                  <span>live lexer scan</span>
+                </div>
+                <div class="editor-stack">
+                  <pre class="hl-layer" id="gate-highlight" aria-hidden="true"></pre>
+                  <textarea id="gate-input" spellcheck="false" aria-label="Lean 4 source code input"></textarea>
+                </div>
+              </div>
+              <div>
+                <div id="gate-verdict" class="verdict-box pass">
+                  <div>
+                    <div class="verdict-title" id="gate-verdict-title">PASS &mdash; Static gate cleared</div>
+                    <div class="verdict-sub" id="gate-verdict-sub">0 violations detected before invoking Lean kernel</div>
+                  </div>
+                  <span class="pill" id="gate-tokens">0 tokens</span>
+                </div>
+                <div id="gate-violations" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;"></div>
+                <div class="note-box">
+                  <strong>Why this check matters</strong>
+                  <span id="gate-note">Clean proof code uses only standard Lean syntax, signed rationals (&#x211A;), and total declarations.</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 2: MEASURED-TV & SOLUTION.LEAN -->
+          <section id="tab-tv" class="panel" role="tabpanel">
+            <div class="panel-head">
+              <h3>Measured-TV Envelope &amp; <code>Solution.lean</code> Generator</h3>
+              <p class="sub">Adjust per-round measured total-variation drift to watch the Lean-certified triangle-inequality envelope (<code>total_tv_le_measured_chain</code>) and exact-rational certificate update live.</p>
+            </div>
+            <div class="grid-asymm">
+              <div>
+                <div class="control">
+                  <label for="sl-r1"><span>Round 1 measured TV</span><strong id="lbl-r1">0.045</strong></label>
+                  <input type="range" id="sl-r1" min="0" max="0.10" step="0.001" value="0.045" />
+                </div>
+                <div class="control">
+                  <label for="sl-r2"><span>Round 2 measured TV</span><strong id="lbl-r2">0.032</strong></label>
+                  <input type="range" id="sl-r2" min="0" max="0.10" step="0.001" value="0.032" />
+                </div>
+                <div class="control">
+                  <label for="sl-r3"><span>Round 3 measured TV</span><strong id="lbl-r3">0.025</strong></label>
+                  <input type="range" id="sl-r3" min="0" max="0.10" step="0.001" value="0.025" />
+                </div>
+                <div class="control">
+                  <label for="sl-total"><span>Observed total TV vs base</span><strong id="lbl-total">0.074</strong></label>
+                  <input type="range" id="sl-total" min="0" max="0.26" step="0.001" value="0.074" />
+                </div>
+                <div class="grid-2">
+                  <div class="control">
+                    <label for="sl-tau"><span>Per-round cap (&tau;)</span><strong id="lbl-tau">0.068</strong></label>
+                    <input type="range" id="sl-tau" min="0.02" max="0.09" step="0.001" value="0.068" />
+                  </div>
+                  <div class="control">
+                    <label for="sl-anchors"><span>Anchor count (&ge; 512)</span><strong id="lbl-anchors">512</strong></label>
+                    <input type="range" id="sl-anchors" min="64" max="1024" step="32" value="512" />
+                  </div>
+                </div>
+                <div id="tv-svg-wrap" style="margin-top:8px;"></div>
+                <div class="check-list" id="tv-checks"></div>
+              </div>
+              <div class="code-shell">
+                <div class="code-shell-head">
+                  <span style="color:var(--copper-bright);font-weight:700;">Generated MeasuredSolution.lean</span>
+                  <button type="button" class="copy-btn" id="copy-solution">Copy Lean</button>
+                </div>
+                <pre class="code" id="tv-lean-out"></pre>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 3: 5-KERNEL REPLAY & ATTESTATION INSPECTOR -->
+          <section id="tab-replay" class="panel" role="tabpanel">
+            <div class="panel-head">
+              <h3>5-Kernel Paranoid Replay &amp; Live Signer <code>drypoint check --paranoid</code></h3>
+              <p class="sub">Toggle any independent Lean 4.36.0 kernel, the anti-vacuity negative canary, or inject <code>sorryAx</code> to test fail-closed unanimity across <code>drypoint-lean-paranoid-v1</code> and Studio demo envelopes (<code>drypoint-studio-demo-v1</code>).</p>
+            </div>
+            <div class="grid-asymm">
+              <div>
+                <div class="section-mini-label">Independent Lean 4.36.0 Kernels (5/5 required)</div>
+                <div id="kernel-toggles"></div>
+                <div class="section-mini-label" style="margin-top:16px;">Soundness &amp; Anti-Vacuity Gates</div>
+                <div class="toggle-row">
+                  <div><code>negative_canary_rejected</code><span class="meta">Bad canary provably rejected</span></div>
+                  <label class="switch"><input type="checkbox" id="tg-canary" checked /><span class="slider"></span></label>
+                </div>
+                <div class="toggle-row">
+                  <div><code>inject sorryAx</code><span class="meta">Simulate disallowed axiom</span></div>
+                  <label class="switch"><input type="checkbox" id="tg-sorry" class="danger" /><span class="slider"></span></label>
+                </div>
+                <div style="margin-top:14px;">
+                  <div class="section-mini-label">Attestation Wire Format</div>
+                  <div class="fmt-toggle">
+                    <button type="button" class="active" data-fmt="drypoint">drypoint-lean-paranoid-v1</button>
+                    <button type="button" data-fmt="durer">drypoint-studio-demo-v1 (demo envelope)</button>
+                  </div>
+                  <div class="demo-warning">
+                    <strong>DEMO ONLY:</strong> Browser-signed Studio envelopes emit schema <code>drypoint-studio-demo-v1</code> (never <code>durer-lean-paranoid-v1</code>) and are rejected by production <code>durer</code> verifiers.
+                  </div>
+                  <div class="action-row">
+                    <button type="button" class="copy-btn" id="btn-regen-key">Regenerate Keypair</button>
+                    <button type="button" class="copy-btn" id="btn-copy-att">Copy JSON</button>
+                    <button type="button" class="copy-btn accent" id="btn-send-verifier">Send to Verifier &rarr;</button>
+                  </div>
+                  <div class="key-badge" id="replay-key-status">Initializing WebCrypto Ed25519 keypair...</div>
+                </div>
+              </div>
+              <div>
+                <div id="replay-verdict" class="verdict-box pass">
+                  <div>
+                    <div class="verdict-title" id="replay-verdict-title">ATTESTATION SIGNED &mdash; 5/5 unanimous pass</div>
+                    <div class="verdict-sub" id="replay-verdict-sub">Only standard 3 axioms observed; negative canary verified.</div>
+                  </div>
+                  <span class="pill green" id="replay-count">5 / 5</span>
+                </div>
+                <div class="code-shell">
+                  <div class="code-shell-head">
+                    <span id="replay-sep" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+                  </div>
+                  <pre class="code" id="replay-json-out"></pre>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 4: 16-MODULE THEOREM EXPLORER -->
+          <section id="tab-explorer" class="panel" role="tabpanel">
+            <div class="panel-head">
+              <h3>16-Module Pure Lean 4.36.0 Theorem Explorer</h3>
+              <p class="sub">Search across all 16 zero-<code>sorry</code> modules (87 proven theorems and lemmas, standard 3 axioms only). Click any theorem pill to inspect its signature, or any module title to view source on GitHub.</p>
+            </div>
+            <div class="filter-bar">
+              <input type="search" id="mod-search" placeholder="Search module, theorem, or concept (e.g. pinsker, igs, ville, stiefel)..." aria-label="Search modules and theorems" />
+              <div class="explorer-cats">
+                <button type="button" class="preset-btn active" data-cat="All">All (16)</button>
+                <button type="button" class="preset-btn" data-cat="Envelopes">Envelopes (4)</button>
+                <button type="button" class="preset-btn" data-cat="Geometry">Geometry (6)</button>
+                <button type="button" class="preset-btn" data-cat="Safety">Safety (6)</button>
+              </div>
+            </div>
+            <div class="explorer-meta" id="explorer-meta">Showing 16 modules &middot; 87 theorems</div>
+            <div class="mod-grid" id="mod-grid"></div>
+          </section>
+
+          <!-- TAB 5: OFFLINE ATTESTATION VERIFIER -->
+          <section id="tab-verify" class="panel" role="tabpanel">
+            <div class="panel-head">
+              <h3>Offline Ed25519 &amp; BLAKE3 Attestation Verifier <code>drypoint verify-attestation</code></h3>
+              <p class="sub">Drop or paste any real <code>drypoint-lean-paranoid-v1</code>, Durer <code>v1.0</code> <code>durer-lean-paranoid-v1</code>, or Studio <code>drypoint-studio-demo-v1</code> JSON attestation to verify schema, hex digests, <code>theorems_checked</code>, <code>theorem_statements_blake3</code>, 3-axiom allowlist, required kernels, negative canary, optional pinned public key, and WebCrypto Ed25519 signature.</p>
+            </div>
+            <div class="grid-asymm">
+              <div>
+                <div class="preset-row">
+                  <button type="button" class="preset-btn clean" id="sample-dp-valid"><span class="p-dot"></span>Sign &amp; Load Drypoint v1</button>
+                  <button type="button" class="preset-btn clean" id="sample-durer-valid"><span class="p-dot"></span>Sign &amp; Load Studio Demo Envelope</button>
+                  <button type="button" class="preset-btn attack" id="sample-tamper"><span class="p-dot"></span>Tamper Signature</button>
+                </div>
+                <div class="drop-zone" id="verify-drop">
+                  <span>Drop an <code>attestation.json</code> file here or choose from disk.</span>
+                  <label class="copy-btn" for="verify-file-input" style="cursor:pointer;">Choose File</label>
+                  <input type="file" id="verify-file-input" accept=".json,application/json" />
+                </div>
+                <textarea class="plain" id="verify-input" spellcheck="false" placeholder='Paste drypoint-lean-paranoid-v1, durer-lean-paranoid-v1, or drypoint-studio-demo-v1 JSON here...'></textarea>
+                <label class="field-label" for="verify-pubkey">OPTIONAL PINNED ED25519 PUBLIC KEY (64-char hex)</label>
+                <input type="text" id="verify-pubkey" spellcheck="false" placeholder="Leave blank to verify against embedded pubkey, or paste expected hex..." />
+                <div style="margin-top:12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+                  <div class="fmt-toggle" id="verify-profile-toggle">
+                    <button type="button" class="active" data-profile="paranoid">paranoid (5 kernels)</button>
+                    <button type="button" data-profile="official-only">official-only (1 kernel)</button>
+                  </div>
+                  <span class="pill" id="verify-schema-pill">Schema: auto</span>
+                </div>
+              </div>
+              <div>
+                <div id="verify-verdict" class="verdict-box fail">
+                  <div>
+                    <div class="verdict-title" id="verify-verdict-title">WAITING &mdash; Load an attestation JSON</div>
+                    <div class="verdict-sub" id="verify-verdict-sub">All verification runs offline via pure-JS BLAKE3 + WebCrypto Ed25519.</div>
+                  </div>
+                  <span class="pill" id="verify-status-pill">IDLE</span>
+                </div>
+                <div class="check-list" id="verify-checks"></div>
+                <div class="key-badge" id="verify-digest-info" style="margin-top:12px;">Canonical message details will appear after verification.</div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- DEVELOPER INSTALL STRIP -->
+      <div class="install-strip">
+        <div class="install-copy">
+          <h3>Run the real 5-kernel verifier locally</h3>
+          <p>Requires Rust 1.85+ (Edition 2024) and Lean 4.36.0. Zero network calls during offline attestation verification.</p>
+        </div>
+        <div class="install-cmd">
+          <span class="prompt">$</span>
+          <span class="cmd-txt" id="install-cmd-txt">cargo install drypoint-cli</span>
+          <button type="button" class="copy-btn" id="copy-install">Copy</button>
         </div>
       </div>
     </div>
   </section>
+</main>
 
-  <!-- TAB 4: 16-MODULE THEOREM EXPLORER -->
-  <section id="tab-explorer" class="panel">
-    <div class="card">
-      <h2>16-Module Pure Lean 4.36.0 Theorem &amp; Loogle Explorer</h2>
-      <p class="sub">Search across all 16 zero-<code>sorry</code> modules (87 proven theorems/lemmas, standard 3 axioms only). Click any module to read its source on GitHub.</p>
-      <div class="filter-bar">
-        <input type="search" id="mod-search" placeholder="Search module, theorem, or concept (e.g. pinsker, igs, ville, stiefel)..." />
-        <button class="preset-btn active" data-cat="All">All (16)</button>
-        <button class="preset-btn" data-cat="Envelopes">Envelopes &amp; Drift (4)</button>
-        <button class="preset-btn" data-cat="Geometry">Subspace &amp; FP32 (6)</button>
-        <button class="preset-btn" data-cat="Safety">Statistical &amp; Safety (6)</button>
-      </div>
-      <div class="mod-grid" id="mod-grid"></div>
-    </div>
-  </section>
-
-  <!-- TAB 5: OFFLINE ATTESTATION VERIFIER -->
-  <section id="tab-verify" class="panel">
-    <div class="card">
-      <h2>Offline Ed25519 &amp; BLAKE3 Attestation Verifier (<code>drypoint verify-attestation</code>)</h2>
-      <p class="sub">Drop or paste any real <code>drypoint-lean-paranoid-v1</code>, Durer <code>v1.0</code> <code>durer-lean-paranoid-v1</code>, or Studio <code>drypoint-studio-demo-v1</code> JSON attestation to verify schema, hex digests, 3-axiom allowlist, required kernels, negative canary, optional pinned public key, and exact WebCrypto Ed25519 signature — zero bytes leave your browser.</p>
-      <div class="grid-asymm">
-        <div>
-          <div class="preset-row">
-            <button class="preset-btn clean" id="sample-dp-valid">Sign &amp; Load Drypoint v1</button>
-            <button class="preset-btn clean" id="sample-durer-valid">Sign &amp; Load Studio Demo Envelope</button>
-            <button class="preset-btn attack" id="sample-tamper">Tamper Signature</button>
-          </div>
-          <div class="drop-zone" id="verify-drop">
-            <span>Drop an <code>attestation.json</code> file here or choose from disk.</span>
-            <label class="copy-btn" for="verify-file-input" style="cursor:pointer;">Choose File</label>
-            <input type="file" id="verify-file-input" accept=".json,application/json" />
-          </div>
-          <textarea id="verify-input" spellcheck="false" placeholder='Paste drypoint-lean-paranoid-v1, durer-lean-paranoid-v1, or drypoint-studio-demo-v1 JSON here...'></textarea>
-          <label class="field-label" for="verify-pubkey">OPTIONAL PINNED ED25519 PUBLIC KEY (64-char hex)</label>
-          <input type="text" id="verify-pubkey" spellcheck="false" placeholder="Leave blank to verify against embedded pubkey, or paste expected hex..." />
-          <div style="margin-top:10px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
-            <div class="fmt-toggle" id="verify-profile-toggle" style="margin-bottom:0;">
-              <button class="active" data-profile="paranoid">paranoid (5 kernels)</button>
-              <button data-profile="official-only">official-only (1 kernel)</button>
-            </div>
-            <span class="pill" id="verify-schema-pill">Schema: auto</span>
-          </div>
-        </div>
-        <div>
-          <div id="verify-verdict" class="verdict-box fail">
-            <div>
-              <div class="verdict-title" id="verify-verdict-title">WAITING — Load an attestation JSON</div>
-              <div style="font-size:12px;color:var(--ink2)" id="verify-verdict-sub">All verification runs offline via pure-JS BLAKE3 + WebCrypto Ed25519.</div>
-            </div>
-            <span class="pill" id="verify-status-pill">IDLE</span>
-          </div>
-          <div class="check-list" id="verify-checks"></div>
-          <div class="key-badge" id="verify-digest-info" style="margin-top:12px;">Canonical message details will appear after verification.</div>
-        </div>
-      </div>
-    </div>
-  </section>
-
+<div class="container">
   <footer class="site-foot">
-    <div><strong>drypoint</strong> v0.4.0 &mdash; Apache License 2.0 &middot; Pure client-side demo, zero network requests.</div>
-    <div>
-      <a href="https://durer.online/">durer</a> &middot;
-      <a href="https://trialproof.dev/">trialproof</a> &middot;
-      <a href="https://schlieren.durer.online/">schlieren</a> &middot;
-      <a href="https://github.com/david-engelmann/hardground">hardground</a> &middot;
-      <a href="https://github.com/david-engelmann/drypoint">GitHub</a> &middot;
-      <a href="https://github.com/david-engelmann/drypoint/releases/tag/v0.4.0">Release Notes</a> &middot;
-      <a href="https://crates.io/crates/drypoint-gate">crates.io</a> &middot;
+    <div><strong style="color:var(--ink);">drypoint</strong> <span class="tabular">v0.4.0</span> &middot; Apache-2.0 &middot; Zero external CDNs &middot; Pure client-side demo</div>
+    <div class="foot-links">
+      <a href="https://durer.online/">durer.online</a>
+      <a href="https://trialproof.dev/">trialproof.dev</a>
+      <a href="https://schlieren.durer.online/">schlieren.durer.online</a>
+      <a href="https://github.com/david-engelmann/hardground">hardground</a>
+      <a href="https://github.com/david-engelmann/drypoint">GitHub</a>
+      <a href="https://github.com/david-engelmann/drypoint/releases/tag/v0.4.0">Releases</a>
+      <a href="https://crates.io/crates/drypoint-gate">crates.io</a>
       <a href="https://docs.rs/drypoint-gate">docs.rs</a>
     </div>
   </footer>
-</main>
+</div>
+
+</div>
 
 <script>
-// ---------- Tabs ----------
-document.querySelectorAll('nav.tabs button').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('nav.tabs button').forEach(b => b.classList.remove('active'));
-    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
-    btn.classList.add('active');
-    document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+// ---------- Utility: HTML Escape ----------
+function escHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+// ---------- Tabs & Command Chrome ----------
+const TAB_CMDS = {
+  gate: 'drypoint audit-lean Candidate.lean',
+  tv: 'drypoint generate-solution --measured-tv',
+  replay: 'drypoint check --paranoid --sign-ed25519',
+  explorer: 'drypoint theorems --all-16 --zero-sorry',
+  verify: 'drypoint verify-attestation attestation.json'
+};
+function activateTab(tabId) {
+  document.querySelectorAll('nav.tabs button').forEach(b => {
+    const active = b.dataset.tab === tabId;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-selected', String(active));
   });
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tabId));
+  const cmdEl = document.getElementById('wb-cmd-label');
+  if (cmdEl && TAB_CMDS[tabId]) cmdEl.textContent = TAB_CMDS[tabId];
+}
+document.querySelectorAll('nav.tabs button').forEach(btn => {
+  btn.addEventListener('click', () => activateTab(btn.dataset.tab));
 });
+document.querySelectorAll('[data-jump-tab]').forEach(el => {
+  el.addEventListener('click', () => activateTab(el.dataset.jumpTab));
+});
+
+// ---------- Hero Interactive 5-Kernel Consensus Pipeline ----------
+(function initHeroPipeline() {
+  const card = document.getElementById('hero-pipe-card');
+  const progressBar = document.getElementById('pipe-progress-bar');
+  const footer = document.getElementById('pipe-footer');
+  const footerMsg = document.getElementById('pipe-footer-msg');
+  const footerVerdict = document.getElementById('pipe-footer-verdict');
+  const kCountEl = document.getElementById('pipe-k-count');
+  const replayBtn = document.getElementById('pipe-replay-btn');
+
+  const cleanDetails = [
+    '01 Lexer cleared 0 violations (nested comments & interpolations verified)',
+    '02 lean4_official (C++ reference kernel) accepted proof term',
+    '02 nanoda (Rust kernel via lean4export) agreed with reference',
+    '02 lean4lean (Lean-verified Lean kernel) agreed unanimously',
+    '02 con-leche (differential Lean checker) agreed unanimously',
+    '02 con-ron (Rust differential checker) completed 5/5 consensus',
+    '03 Negative canary BadMeasuredTVCanary provably rejected',
+    '04 Signed: Ed25519 receipt pinned · 3 standard axioms only'
+  ];
+  const blockedDetails = [
+    '01 Lexer BLOCKED: sorry_placeholder detected inside Candidate.lean',
+    '02 Kernels skipped: fail-closed abort before spawning Lean processes',
+    '02 Kernels skipped: fail-closed abort before spawning Lean processes',
+    '02 Kernels skipped: fail-closed abort before spawning Lean processes',
+    '02 Kernels skipped: fail-closed abort before spawning Lean processes',
+    '02 Kernels skipped: fail-closed abort before spawning Lean processes',
+    '03 Canary unverified: weakened proof cannot clear anti-vacuity gate',
+    '04 REFUSED: Ed25519 signature never minted on failed verification'
+  ];
+
+  let mode = 'clean';
+  let step = -1;
+  let timer = null;
+  let paused = false;
+
+  function setNodeState(stepIdx, cls, badgeTxt) {
+    const node = card.querySelector(`.pipe-node[data-step="${stepIdx}"]`);
+    const badge = card.querySelector(`[data-badge="${stepIdx}"]`);
+    if (!node || !badge) return;
+    node.className = 'pipe-node' + (cls ? ' ' + cls : '');
+    badge.textContent = badgeTxt;
+  }
+
+  function renderPipe() {
+    const isBlocked = mode === 'blocked';
+    card.classList.toggle('is-blocked', isBlocked);
+    progressBar.classList.toggle('blocked', isBlocked);
+
+    const kChips = card.querySelectorAll('.k-chip');
+
+    if (step < 0) {
+      setNodeState(0, '', 'IDLE');
+      setNodeState(6, '', 'IDLE');
+      setNodeState(7, '', 'IDLE');
+      kChips.forEach(c => {
+        c.className = 'k-chip';
+        const st = c.querySelector('.k-status'); if (st) st.textContent = 'WAIT';
+      });
+      kCountEl.textContent = '0 / 5';
+      progressBar.style.width = '0%';
+      footer.className = 'pipe-footer running';
+      footerMsg.textContent = 'Ready to simulate 5-kernel verification...';
+      footerVerdict.textContent = 'READY';
+      return;
+    }
+
+    if (!isBlocked) {
+      // Clean Proof -> SIGNED
+      setNodeState(0, step === 0 ? 'active-step' : 'passed', step === 0 ? 'SCAN' : 'PASS');
+      let okCount = 0;
+      kChips.forEach(c => {
+        const ks = parseInt(c.dataset.kstep, 10);
+        const st = c.querySelector('.k-status');
+        if (step < ks) { c.className = 'k-chip'; if (st) st.textContent = 'WAIT'; }
+        else if (step === ks) { c.className = 'k-chip checking'; if (st) st.textContent = 'REPLAY'; }
+        else { c.className = 'k-chip ok'; if (st) st.textContent = 'OK'; okCount++; }
+      });
+      kCountEl.textContent = `${okCount} / 5`;
+      setNodeState(6, step < 6 ? '' : (step === 6 ? 'active-step' : 'passed'), step < 6 ? 'WAIT' : (step === 6 ? 'CHECK' : 'VERIFIED'));
+      setNodeState(7, step < 7 ? '' : 'passed', step < 7 ? 'LOCKED' : 'SIGNED');
+
+      const pct = Math.min(100, Math.round(((step + 1) / 8) * 100));
+      progressBar.style.width = pct + '%';
+      footerMsg.textContent = cleanDetails[Math.min(step, 7)];
+      if (step >= 7) {
+        footer.className = 'pipe-footer signed';
+        footerVerdict.textContent = 'SIGNED';
+      } else {
+        footer.className = 'pipe-footer running';
+        footerVerdict.textContent = 'VERIFYING';
+      }
+    } else {
+      // sorry / Canary Bypass -> BLOCKED
+      setNodeState(0, 'failed', 'VIOLATION');
+      kChips.forEach(c => {
+        const ks = parseInt(c.dataset.kstep, 10);
+        const st = c.querySelector('.k-status');
+        if (ks <= 2) { c.className = 'k-chip bad'; if (st) st.textContent = 'ABORT'; }
+        else { c.className = 'k-chip skip'; if (st) st.textContent = 'SKIP'; }
+      });
+      kCountEl.textContent = '0 / 5';
+      setNodeState(6, step >= 1 ? 'failed' : 'aborted', step >= 1 ? 'FAIL' : 'SKIP');
+      setNodeState(7, 'failed', 'REFUSED');
+      progressBar.style.width = step === 0 ? '18%' : '100%';
+      footer.className = 'pipe-footer blocked';
+      footerMsg.textContent = blockedDetails[Math.min(step, 7)];
+      footerVerdict.textContent = 'BLOCKED';
+    }
+  }
+
+  function startCycle() {
+    if (timer) clearInterval(timer);
+    step = 0;
+    renderPipe();
+    timer = setInterval(() => {
+      if (paused) return;
+      if (mode === 'clean') {
+        if (step < 7) {
+          step++;
+          renderPipe();
+        } else {
+          // Pause briefly on final SIGNED state, then cycle again
+          clearInterval(timer);
+          timer = setTimeout(() => { if (!paused) startCycle(); }, 2800);
+        }
+      } else {
+        if (step < 1) {
+          step = 7;
+          renderPipe();
+        } else {
+          clearInterval(timer);
+          timer = setTimeout(() => { if (!paused) startCycle(); }, 3400);
+        }
+      }
+    }, 680);
+  }
+
+  card.querySelectorAll('[data-pipe-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      card.querySelectorAll('[data-pipe-mode]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      mode = btn.dataset.pipeMode;
+      paused = false;
+      startCycle();
+    });
+  });
+  replayBtn.addEventListener('click', () => {
+    paused = false;
+    startCycle();
+  });
+  card.querySelectorAll('.pipe-node').forEach(node => {
+    node.addEventListener('click', () => {
+      paused = true;
+      if (timer) { clearInterval(timer); clearTimeout(timer); timer = null; }
+      step = parseInt(node.dataset.step, 10);
+      renderPipe();
+    });
+  });
+  card.querySelectorAll('.k-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      paused = true;
+      if (timer) { clearInterval(timer); clearTimeout(timer); timer = null; }
+      step = parseInt(chip.dataset.kstep, 10) + (mode === 'clean' ? 1 : 0);
+      renderPipe();
+    });
+  });
+  card.addEventListener('mouseenter', () => { paused = true; });
+  card.addEventListener('mouseleave', () => {
+    paused = false;
+    if (!timer) startCycle();
+  });
+
+  startCycle();
+})();
+
+// ---------- Install Strip Copy ----------
+document.getElementById('copy-install').addEventListener('click', (e) => {
+  navigator.clipboard?.writeText(document.getElementById('install-cmd-txt').textContent);
+  e.target.textContent = 'Copied!';
+  setTimeout(() => e.target.textContent = 'Copy', 1200);
+});
+
+// ---------- Lightweight Lean 4 Syntax Highlighter ----------
+const HL_BAD_WORDS = new Set([
+  'sorry', 'admit', 'sorryAx', 'native_decide', 'axiom', 'partial', 'opaque', 'unsafe',
+  'extern', 'implemented_by', 'csimp', 'initialize', 'builtin_initialize',
+  'run_cmd', 'run_elab', 'run_meta', 'run_tac', 'by_elab',
+  'Lean.trustCompiler', 'Lean.ofReduceBool', 'Lean.ofReduceNat',
+  'debug.skipKernelTC', 'skipKernelTC', 'Nat.sub',
+  '#eval', '#eval!', '#reduce', 'macro', 'macro_rules', 'elab', 'elab_rules'
+]);
+const HL_KW_WORDS = new Set([
+  'import', 'namespace', 'end', 'open', 'def', 'theorem', 'lemma', 'example', 'where',
+  'by', 'in', 'let', 'have', 'exact', 'unfold', 'refine', 'intro', 'first', 'norm_num',
+  'decide', 'rfl', 'set_option', 'attribute', 'true', 'false', 'absurd', 'le_trans', '∀', 'fun'
+]);
+const HL_TY_WORDS = new Set([
+  'Nat', 'Char', 'True', 'False', 'Bool', 'String', 'MeasuredTVEnvelope',
+  'MeasuredTVCandidate', 'SafeMeasuredTVCommit', 'DefaultMeasuredTVEnvelope',
+  'ReferenceMeasuredTVCandidate', 'BadMeasuredTVCanary', 'Finset.range', 'ℝ', 'ℚ', 'ℕ'
+]);
+
+function highlightLean(src) {
+  let out = '';
+  let i = 0;
+  const n = src.length;
+  while (i < n) {
+    // Nested block comment /- ... -/
+    if (src.startsWith('/-', i)) {
+      let d = 1, j = i + 2;
+      while (j < n && d > 0) {
+        if (src.startsWith('/-', j)) { d++; j += 2; }
+        else if (src.startsWith('-/', j)) { d--; j += 2; }
+        else j++;
+      }
+      out += `<span class="tok-cmt">${escHtml(src.slice(i, j))}</span>`;
+      i = j; continue;
+    }
+    // Line comment --
+    if (src.startsWith('--', i)) {
+      let j = i + 2;
+      while (j < n && src[j] !== '\n') j++;
+      out += `<span class="tok-cmt">${escHtml(src.slice(i, j))}</span>`;
+      i = j; continue;
+    }
+    // Guillemet identifier
+    if (src[i] === '«') {
+      let j = i + 1;
+      while (j < n && src[j] !== '»') j++;
+      if (j < n) j++;
+      out += `<span class="tok-guil">${escHtml(src.slice(i, j))}</span>`;
+      i = j; continue;
+    }
+    // String literal
+    if (src[i] === '"') {
+      let j = i + 1;
+      while (j < n) {
+        if (src[j] === '\\' && j + 1 < n) { j += 2; continue; }
+        if (src[j] === '"') { j++; break; }
+        j++;
+      }
+      out += `<span class="tok-str">${escHtml(src.slice(i, j))}</span>`;
+      i = j; continue;
+    }
+    // Char literal
+    if (src[i] === "'" && i + 2 < n && src[i + 2] === "'") {
+      out += `<span class="tok-str">${escHtml(src.slice(i, i + 3))}</span>`;
+      i += 3; continue;
+    }
+    // Monus trap
+    if (src[i] === '∸') {
+      out += `<span class="tok-bad">∸</span>`;
+      i++; continue;
+    }
+    // Word token
+    if (/[A-Za-z_#ℚℝℕ]/.test(src[i])) {
+      let j = i + 1;
+      while (j < n && /[A-Za-z0-9_.'!]/.test(src[j])) j++;
+      const w = src.slice(i, j);
+      if (HL_BAD_WORDS.has(w)) out += `<span class="tok-bad">${escHtml(w)}</span>`;
+      else if (HL_KW_WORDS.has(w)) out += `<span class="tok-kw">${escHtml(w)}</span>`;
+      else if (HL_TY_WORDS.has(w)) out += `<span class="tok-ty">${escHtml(w)}</span>`;
+      else out += escHtml(w);
+      i = j; continue;
+    }
+    // Number literal
+    if (/[0-9]/.test(src[i])) {
+      let j = i + 1;
+      while (j < n && /[0-9.]/.test(src[j])) j++;
+      out += `<span class="tok-num">${escHtml(src.slice(i, j))}</span>`;
+      i = j; continue;
+    }
+    out += escHtml(src[i]);
+    i++;
+  }
+  return out + (src.endsWith('\n') ? ' ' : '');
+}
 
 // ---------- Tab 1: Faithful port of crates/drypoint-gate/src/lexer.rs ----------
 const GATE_PRESETS = [
@@ -862,8 +2550,17 @@ function auditLean(src) {
 
 const presetRow = document.getElementById('gate-presets');
 const gateInput = document.getElementById('gate-input');
+const gateHighlight = document.getElementById('gate-highlight');
 const gateNote = document.getElementById('gate-note');
+
+function syncGateHighlight() {
+  gateHighlight.innerHTML = highlightLean(gateInput.value);
+  gateHighlight.scrollTop = gateInput.scrollTop;
+  gateHighlight.scrollLeft = gateInput.scrollLeft;
+}
+
 function renderGate() {
+  syncGateHighlight();
   const res = auditLean(gateInput.value);
   const vb = document.getElementById('gate-verdict');
   vb.className = 'verdict-box ' + (res.passed ? 'pass' : 'fail');
@@ -876,14 +2573,19 @@ function renderGate() {
   document.getElementById('gate-tokens').textContent = `${res.tokenCount} tokens`;
   const vBox = document.getElementById('gate-violations');
   vBox.innerHTML = res.violations.length
-    ? res.violations.map(x => `<span class="pill red">${x}</span>`).join('')
+    ? res.violations.map(x => `<span class="pill red">${escHtml(x)}</span>`).join('')
     : '<span class="pill green">zero forbidden constructs</span>';
 }
+
 GATE_PRESETS.forEach((p, idx) => {
   const b = document.createElement('button');
-  b.className = 'preset-btn ' + p.cls;
-  b.textContent = p.label;
+  b.type = 'button';
+  b.className = 'preset-btn ' + p.cls + (idx === 0 ? ' active' : '');
+  b.innerHTML = `<span class="p-dot" aria-hidden="true"></span><span class="p-label">${escHtml(p.label)}</span>`;
+  b.title = p.label;
   b.addEventListener('click', () => {
+    presetRow.querySelectorAll('.preset-btn').forEach(btn => btn.classList.remove('active'));
+    b.classList.add('active');
     gateInput.value = p.code;
     gateNote.textContent = p.note;
     renderGate();
@@ -892,8 +2594,13 @@ GATE_PRESETS.forEach((p, idx) => {
   if (idx === 0) { gateInput.value = p.code; gateNote.textContent = p.note; }
 });
 gateInput.addEventListener('input', () => {
+  presetRow.querySelectorAll('.preset-btn').forEach(btn => btn.classList.remove('active'));
   gateNote.textContent = 'Live edit mode — evaluating every keystroke against drypoint_gate::lexer rules.';
   renderGate();
+});
+gateInput.addEventListener('scroll', () => {
+  gateHighlight.scrollTop = gateInput.scrollTop;
+  gateHighlight.scrollLeft = gateInput.scrollLeft;
 });
 renderGate();
 
@@ -946,21 +2653,21 @@ function renderTV() {
   const cumPts = [[0,0],[1,r1],[2,Math.min(r1+r2, total)],[3,total]];
   const envPts = [[0,0],[1,tau],[2,2*tau],[3,3*tau]];
   const toPath = pts => pts.map((p,i) => `${i?'L':'M'} ${sx(p[0]).toFixed(1)} ${sy(p[1]).toFixed(1)}`).join(' ');
-  const totalColor = total <= totalCap && maxRound <= tau && chainBound <= totalCap ? '#3fb950' : '#f85149';
+  const totalColor = total <= totalCap && maxRound <= tau && chainBound <= totalCap ? '#34d399' : '#fb7185';
 
   document.getElementById('tv-svg-wrap').innerHTML = `
-  <svg viewBox="0 0 ${W} ${H}" width="100%" style="background:#0d1117;border:1px solid #2c3540;border-radius:8px;display:block">
-    <rect x="${px}" y="${sy(totalCap)}" width="${pw}" height="${sy(0)-sy(totalCap)}" fill="#3fb950" opacity="0.06"/>
-    <line x1="${px}" y1="${sy(0.205)}" x2="${px+pw}" y2="${sy(0.205)}" stroke="#e3b341" stroke-width="1.6" stroke-dasharray="5 4"/>
-    <text x="${px+6}" y="${sy(0.205)-5}" fill="#e3b341" font-family="ui-monospace,monospace" font-size="10">cap = 0.205</text>
-    <line x1="${px}" y1="${sy(0.232)}" x2="${px+pw}" y2="${sy(0.232)}" stroke="#f85149" stroke-width="1.4" stroke-dasharray="6 4"/>
-    <text x="${px+pw-6}" y="${sy(0.232)-5}" text-anchor="end" fill="#f85149" font-family="ui-monospace,monospace" font-size="9.5">Pinsker 0.232</text>
-    <path d="${toPath(envPts)}" fill="none" stroke="#e0935d" stroke-width="2.2"/>
+  <svg viewBox="0 0 ${W} ${H}" width="100%" style="background:#090d16;border:1px solid rgba(148,163,184,0.22);border-radius:10px;display:block">
+    <rect x="${px}" y="${sy(totalCap)}" width="${pw}" height="${sy(0)-sy(totalCap)}" fill="#34d399" opacity="0.06"/>
+    <line x1="${px}" y1="${sy(0.205)}" x2="${px+pw}" y2="${sy(0.205)}" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <text x="${px+6}" y="${sy(0.205)-5}" fill="#fbbf24" font-family="ui-monospace,monospace" font-size="10">cap = 0.205</text>
+    <line x1="${px}" y1="${sy(0.232)}" x2="${px+pw}" y2="${sy(0.232)}" stroke="#fb7185" stroke-width="1.4" stroke-dasharray="6 4"/>
+    <text x="${px+pw-6}" y="${sy(0.232)-5}" text-anchor="end" fill="#fb7185" font-family="ui-monospace,monospace" font-size="9.5">Pinsker 0.232</text>
+    <path d="${toPath(envPts)}" fill="none" stroke="#e88c4f" stroke-width="2.2"/>
     <path d="${toPath(cumPts)}" fill="none" stroke="${totalColor}" stroke-width="2.4"/>
     ${cumPts.map(([r,v]) => `<circle cx="${sx(r)}" cy="${sy(v)}" r="4" fill="${totalColor}"/>`).join('')}
-    ${envPts.slice(1).map(([r,v]) => `<circle cx="${sx(r)}" cy="${sy(v)}" r="3.5" fill="#e0935d"/>`).join('')}
-    ${[0,0.1,0.2].map(v => `<text x="${px-8}" y="${sy(v)+3}" text-anchor="end" fill="#9aa4b0" font-family="ui-monospace,monospace" font-size="10">${v.toFixed(1)}</text>`).join('')}
-    ${[0,1,2,3].map(r => `<text x="${sx(r)}" y="${py+ph+16}" text-anchor="middle" fill="#9aa4b0" font-family="ui-monospace,monospace" font-size="10">r=${r}</text>`).join('')}
+    ${envPts.slice(1).map(([r,v]) => `<circle cx="${sx(r)}" cy="${sy(v)}" r="3.5" fill="#e88c4f"/>`).join('')}
+    ${[0,0.1,0.2].map(v => `<text x="${px-8}" y="${sy(v)+3}" text-anchor="end" fill="#a0aec0" font-family="ui-monospace,monospace" font-size="10">${v.toFixed(1)}</text>`).join('')}
+    ${[0,1,2,3].map(r => `<text x="${sx(r)}" y="${py+ph+16}" text-anchor="middle" fill="#a0aec0" font-family="ui-monospace,monospace" font-size="10">r=${r}</text>`).join('')}
   </svg>`;
 
   const leanSrc = `import Drypoint.Challenge
@@ -1004,11 +2711,14 @@ theorem candidate_rejects_bad_tv_canary :
   intro h; exact absurd h.2.2.1.2 (by norm_num)
 
 end Drypoint.Solution`;
-  document.getElementById('tv-lean-out').textContent = leanSrc;
+  const tvOut = document.getElementById('tv-lean-out');
+  tvOut.dataset.raw = leanSrc;
+  tvOut.innerHTML = highlightLean(leanSrc);
 }
 tvIds.forEach(id => document.getElementById(id).addEventListener('input', renderTV));
 document.getElementById('copy-solution').addEventListener('click', (e) => {
-  navigator.clipboard?.writeText(document.getElementById('tv-lean-out').textContent);
+  const raw = document.getElementById('tv-lean-out').dataset.raw || document.getElementById('tv-lean-out').textContent;
+  navigator.clipboard?.writeText(raw);
   e.target.textContent = 'Copied!';
   setTimeout(() => e.target.textContent = 'Copy Lean', 1200);
 });
@@ -1157,6 +2867,7 @@ function isStrictHex64(s) {
   return typeof s === 'string' && /^[0-9a-fA-F]{128}$/.test(s);
 }
 
+
 // ---------- Canonical Attestation Message Builders (exact Rust parity) ----------
 const PERMITTED_AXIOMS = new Set(['Classical.choice', 'Quot.sound', 'propext']);
 const PARANOID_DRYPOINT_KERNELS = ['lean4_official', 'nanoda', 'lean4lean', 'con-leche', 'con-ron'];
@@ -1164,7 +2875,6 @@ const DRYPOINT_TO_DURER_KERNEL = { 'con-leche': 'con_leche', 'con-ron': 'con_ron
 const DURER_TO_DRYPOINT_KERNEL = { 'con_leche': 'con-leche', 'con_ron': 'con-ron' };
 
 function canonicalDrypointMessageBytes(payload) {
-  // Exact field order matching Rust LeanParanoidPayload struct
   const ordered = {
     schema: payload.schema,
     witness_id: payload.witness_id,
@@ -1184,7 +2894,6 @@ function canonicalDrypointMessageBytes(payload) {
 }
 
 function canonicalDurerMessageInfo(att) {
-  // Exact alphabetical key order matching serde_json::json! in canonical_durer_attestation_message
   const sorted = {
     artifact_digest_hex: att.artifact_digest_hex,
     axioms_used: att.axioms_used,
@@ -1318,7 +3027,7 @@ async function buildSignedAttestation(fmt, passedKernels, canaryOk, hasSorry) {
       att.signature_hex = '<UNAVAILABLE: browser lacks WebCrypto Ed25519>';
     }
     return {
-      sep: `Demo envelope (rejected by production durer) · Domain sep: b"drypoint-studio-demo-v1:" || blake3_hex(sorted_json) [${info.digest.slice(0, 16)}...]`,
+      sep: `DEMO ONLY (rejected by production durer) · b"drypoint-studio-demo-v1:" || blake3 [${info.digest.slice(0, 12)}...]`,
       obj: att,
       allPass, axioms, pk
     };
@@ -1378,7 +3087,7 @@ document.getElementById('btn-send-verifier').addEventListener('click', async () 
   if (!lastSignedJson) await renderReplay();
   document.getElementById('verify-input').value = lastSignedJson;
   document.getElementById('verify-pubkey').value = studioPubkeyHex || '';
-  document.querySelector('nav.tabs button[data-tab="verify"]').click();
+  activateTab('verify');
   await runVerifyAttestation();
 });
 renderReplay();
@@ -1396,7 +3105,7 @@ function setVerifyResult(ok, title, sub, pillText, schemaLabel, checks, digestIn
   sp.textContent = pillText;
   document.getElementById('verify-schema-pill').textContent = `Schema: ${schemaLabel}`;
   document.getElementById('verify-checks').innerHTML = checks.map(([lbl, pass, val]) =>
-    `<div class="check-item ${pass ? 'ok' : 'bad'}"><span>${pass ? '✓' : '✗'} ${lbl}</span><strong>${val}</strong></div>`
+    `<div class="check-item ${pass ? 'ok' : 'bad'}"><span>${pass ? '✓' : '✗'} ${escHtml(lbl)}</span><strong>${escHtml(val)}</strong></div>`
   ).join('');
   document.getElementById('verify-digest-info').textContent = digestInfo;
 }
@@ -1620,24 +3329,48 @@ function renderModules() {
     (activeCat === 'All' || m.cat === activeCat) &&
     (!q || `${m.name} ${m.cat} ${m.desc} ${m.thms.join(' ')}`.toLowerCase().includes(q))
   );
-  document.getElementById('mod-grid').innerHTML = filtered.length
+  const totalThms = filtered.reduce((acc, m) => acc + m.count, 0);
+  document.getElementById('explorer-meta').textContent = `Showing ${filtered.length} module${filtered.length === 1 ? '' : 's'} · ${totalThms} theorem${totalThms === 1 ? '' : 's'}`;
+  const grid = document.getElementById('mod-grid');
+  grid.innerHTML = filtered.length
     ? filtered.map(m => `
-      <div class="mod-card">
+      <div class="mod-card" data-mod="${escHtml(m.name)}">
         <div class="mod-head">
-          <a class="mod-name" href="https://github.com/david-engelmann/drypoint/blob/main/Drypoint/${m.name}.lean" target="_blank" rel="noopener">Drypoint.${m.name}</a>
-          <span class="pill ${catColors[m.cat]}">${m.count} thms</span>
+          <a class="mod-name" href="https://github.com/david-engelmann/drypoint/blob/main/Drypoint/${escHtml(m.name)}.lean" target="_blank" rel="noopener">Drypoint.${escHtml(m.name)}</a>
+          <span class="pill ${catColors[m.cat] || ''}">${m.count} thms</span>
         </div>
-        <p class="mod-desc">${m.desc}</p>
-        <div class="thm-list">${m.thms.map(t => { const sig = (m.sigs && m.sigs[t] ? m.sigs[t].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;') : ''); return `<span class="thm-tag" title="${sig}">${t}</span>`; }).join('')}</div>
+        <p class="mod-desc">${escHtml(m.desc)}</p>
+        <div class="thm-list">${m.thms.map(t => {
+          const sig = m.sigs && m.sigs[t] ? m.sigs[t] : '';
+          return `<button type="button" class="thm-tag" data-thm="${escHtml(t)}" data-sig="${escHtml(sig)}" title="${escHtml(sig)}">${escHtml(t)}</button>`;
+        }).join('')}</div>
+        <div class="thm-sig-preview"></div>
       </div>
     `).join('')
-    : `<div style="color:var(--ink2);font-size:13px;padding:12px 0;">No modules match "${q}".</div>`;
+    : `<div style="color:var(--ink2);font-size:13.5px;padding:14px 0;">No modules match "${escHtml(q)}".</div>`;
+
+  grid.querySelectorAll('.thm-tag').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const card = btn.closest('.mod-card');
+      const preview = card.querySelector('.thm-sig-preview');
+      const wasSelected = btn.classList.contains('selected');
+      card.querySelectorAll('.thm-tag').forEach(b => b.classList.remove('selected'));
+      if (wasSelected) {
+        preview.classList.remove('open');
+        preview.textContent = '';
+      } else {
+        btn.classList.add('selected');
+        preview.textContent = `theorem ${btn.dataset.thm} ${btn.dataset.sig}`;
+        preview.classList.add('open');
+      }
+    });
+  });
 }
 document.getElementById('mod-search').addEventListener('input', renderModules);
 document.querySelectorAll('#tab-explorer .preset-btn').forEach(btn => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('#tab-explorer .preset-btn').forEach(b => b.style.borderColor = '');
-    btn.style.borderColor = 'var(--copper)';
+    document.querySelectorAll('#tab-explorer .preset-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
     activeCat = btn.dataset.cat;
     renderModules();
   });
