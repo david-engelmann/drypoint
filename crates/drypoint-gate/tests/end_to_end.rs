@@ -549,12 +549,18 @@ fn theorem_count_matches_readme_and_site() {
         "README.md missing exact theorem count '{count_str} proven theorems'"
     );
     assert!(
-        site.contains(&format!("16 Modules · {count_str} Theorems")),
-        "site/index.html header pill missing exact theorem count {count_str}"
+        site.contains(&format!("16 modules, {count_str} theorems")),
+        "site/index.html meta description missing exact theorem count '{count_str} theorems'"
     );
     assert!(
-        site.contains(&format!("{count_str} proven theorems/lemmas")),
+        site.contains(&format!("{count_str} proven theorems and lemmas")),
         "site/index.html explorer subtitle missing exact theorem count {count_str}"
+    );
+    assert!(
+        site.contains(&format!(
+            "Showing 16 modules &middot; {count_str} theorems"
+        )),
+        "site/index.html explorer meta missing exact theorem count {count_str}"
     );
     assert!(
         site.contains(&format!(
