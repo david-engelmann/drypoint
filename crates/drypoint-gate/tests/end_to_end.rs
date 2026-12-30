@@ -557,9 +557,7 @@ fn theorem_count_matches_readme_and_site() {
         "site/index.html explorer subtitle missing exact theorem count {count_str}"
     );
     assert!(
-        site.contains(&format!(
-            "Showing 16 modules &middot; {count_str} theorems"
-        )),
+        site.contains(&format!("Showing 16 modules &middot; {count_str} theorems")),
         "site/index.html explorer meta missing exact theorem count {count_str}"
     );
     assert!(
