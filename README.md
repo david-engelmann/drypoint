@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/david-engelmann/drypoint/main/docs/assets/drypoint-banner.jpg" alt="drypoint — Lean 4.36.0 Formal ML Proofs &amp; 5-Kernel Paranoid Rust Verifier" width="100%"/>
+  <img src="https://raw.githubusercontent.com/david-engelmann/drypoint/main/docs/assets/drypoint-banner.jpg" alt="drypoint -- Lean 4.36.0 Formal ML Proofs &amp; 5-Kernel Paranoid Rust Verifier" width="100%"/>
 </p>
 
 <h1 align="center">drypoint</h1>
@@ -21,10 +21,12 @@
 
 <p align="center">
   <a href="https://drypoint.durer.online/"><strong>Live Demo</strong></a> &nbsp;&middot;&nbsp;
+  <a href="#interactive-drypoint-studio">Studio</a> &nbsp;&middot;&nbsp;
   <a href="#how-it-works">How It Works</a> &nbsp;&middot;&nbsp;
   <a href="#measured-tv-drift-envelope">Measured-TV Envelope</a> &nbsp;&middot;&nbsp;
   <a href="#hardened-static-gate">Static Gate</a> &nbsp;&middot;&nbsp;
   <a href="#16-module-lean-4360-library">Theorem Library</a> &nbsp;&middot;&nbsp;
+  <a href="#documentation--runnable-examples">Docs &amp; Examples</a> &nbsp;&middot;&nbsp;
   <a href="#install--quickstart">Quickstart</a>
 </p>
 
@@ -32,9 +34,19 @@
 
 **drypoint** is a standalone, vendor-neutral **Lean 4.36.0 + Mathlib `v4.36.0` theorem library** (16 zero-`sorry` modules, 87 proven theorems) paired with a **fail-closed Rust `--paranoid` verifier**. Before any proof certificate receives an Ed25519 witness attestation, it must clear a hardened static lexer, prove an anti-vacuity negative canary, run inside Linux Landlock `ABI >= 4` + `bwrap` confinement, and be accepted unanimously by **five independent Lean 4 kernels** (`lean4_official`, `nanoda_bin`, `lean4lean`, `con-leche`, and `con-ron`).
 
-Named after Albrecht Durer's signature intaglio technique—a steel needle incising the copper plate directly—`drypoint` removes compiler trust and `sorry` loopholes from ML weight-update certification.
+Named after Albrecht Durer's signature intaglio technique -- a steel needle incising the copper plate directly -- `drypoint` removes compiler trust and `sorry` loopholes from ML weight-update certification.
 
-> **Try it in your browser — no install required:** [**Drypoint Studio**](https://drypoint.durer.online/) lets you attack the live static Lean 4 lexer, drag measured-TV sliders to generate exact-rational `Solution.lean` certificates, sign real WebCrypto Ed25519 + pure-JS BLAKE3 witness attestations across all 5 kernels, verify any `drypoint-lean-paranoid-v1` or `durer-lean-paranoid-v1` JSON offline, and search all 87 theorems across all 16 modules.
+---
+
+## Interactive Drypoint Studio
+
+<p align="center">
+  <a href="https://drypoint.durer.online/">
+    <img src="docs/assets/money-shot-studio.png" alt="Interactive Drypoint Studio -- live Lean 4 static lexer workbench, measured-TV certificate generator, 5-kernel Ed25519 witness signer, offline verifier, and 16-module theorem explorer" width="100%"/>
+  </a>
+</p>
+
+> **Try it in your browser -- no install required:** [**Drypoint Studio**](https://drypoint.durer.online/) lets you attack the live static Lean 4 lexer, drag measured-TV sliders to generate exact-rational `Solution.lean` certificates, sign real WebCrypto Ed25519 + pure-JS BLAKE3 witness attestations across all 5 kernels, verify any `drypoint-lean-paranoid-v1` or `durer-lean-paranoid-v1` JSON offline, and search all 87 theorems across all 16 modules.
 
 ---
 
@@ -100,6 +112,19 @@ Unlike naive regex scanners, [`drypoint_gate::lexer`](crates/drypoint-gate/src/l
 | [`Drypoint.SleepConsolidation`](Drypoint/SleepConsolidation.lean) | 5 | Quadratic IPO loss, sleep reset cycle budget, deflation monotonicity, and episodic-vs-parametric routing |
 
 External solver bridges live in isolated `v4.36.0` workspaces under [`extensions/`](extensions/): `FloatLib` (`float_decide`), `LeanCert` (`trust := kernel`), and `TorchLean` (`TorchLean.Verify.Tensor`). Zero `@[extern]` or C FFI enters core `Drypoint/`.
+
+---
+
+## Documentation & Runnable Examples
+
+| Resource | Path | Contents |
+| :--- | :--- | :--- |
+| Architecture Guide | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 6-stage fail-closed pipeline, lexer defenses &amp; 26 bypass samples, Landlock `ABI >= 4` + `bwrap`, 5-kernel replay, 3-axiom allowlist, wire schemas |
+| Theorem Library Guide | [`docs/THEOREM_GUIDE.md`](docs/THEOREM_GUIDE.md) | Plain-English tour of all 16 modules &amp; 87 theorems across 3 pillars plus isolated `FloatLib`, `LeanCert`, and `TorchLean` extensions |
+| Operator Verification Guide | [`docs/VERIFICATION_GUIDE.md`](docs/VERIFICATION_GUIDE.md) | Step-by-step guide for `audit-lean --sarif`, `audit-comparator`, `verify-measured-tv`, `generate-solution`, `check --paranoid`, `verify-attestation`, and pinning |
+| Examples Index | [`examples/README.md`](examples/README.md) | Index of checked-in JSON fixtures (`metrics_measured_tv.json`, `metrics_v02.json`, `verify_measured_tv_input.json`) and runnable scripts |
+| Static Gate &amp; Measured-TV Script | [`examples/01_static_gate_and_measured_tv.sh`](examples/01_static_gate_and_measured_tv.sh) | Runs `audit-lean --dir Drypoint`, `audit-comparator`, `verify-measured-tv`, and `generate-solution --measured-tv` |
+| Digest &amp; Keygen Script | [`examples/02_digest_and_keygen.sh`](examples/02_digest_and_keygen.sh) | Computes canonical BLAKE3 `digest` and generates a mode-`0600` Ed25519 witness key |
 
 ---
 
@@ -199,13 +224,13 @@ drypoint-gate = "0.4"
 
 ## Open-Weight RSI Ecosystem
 
-| Repository | Version | Role | Live Site |
+| Repository | Version | Site | Role |
 | :--- | :--- | :--- | :--- |
-| [`hardground`](https://github.com/david-engelmann/hardground) | `v1.1.0` | Verifiable task bundles, 8-world SQL vacuity filtering, grader fuzzing, DSSE attestations | — |
-| [`durer`](https://github.com/david-engelmann/durer) | `v1.0.0` | Four-ring gated compounding RL &amp; Ring-0 Merkle commit daemon | [durer.online](https://durer.online/) |
-| [`schlieren`](https://github.com/david-engelmann/schlieren) | `v0.5.1` | Zero-copy weight diffs, factorized LoRA interference, TV vs. Pinsker cards | [schlieren.durer.online](https://schlieren.durer.online/) |
-| **`drypoint`** | `v0.4.0` | Standalone Lean `4.36.0` theorem library &amp; 5-kernel paranoid verifier | [Drypoint Studio](https://drypoint.durer.online/) |
-| [`trialproof`](https://github.com/david-engelmann/trialproof) | `v0.1.0` (`suite-v1`) | Open-weight malleability benchmark &amp; CN/US/EU 23-model leaderboard | [Leaderboard](https://trialproof.dev/) |
+| [`hardground`](https://github.com/david-engelmann/hardground) | `v1.1.0` | [hardground.durer.online](https://hardground.durer.online/) | Pre-loop verifiable task bundles, 8-world SQL vacuity filtering, adversarial grader fuzzing, DSSE attestations |
+| [`durer`](https://github.com/david-engelmann/durer) | `v1.0.0` | [durer.online](https://durer.online/) | Four-ring gated compounding RL, Rust Ring-0 Merkle commit daemon, Lean 4.36.0 measured-TV proofs |
+| [`schlieren`](https://github.com/david-engelmann/schlieren) | `v0.5.1` | [schlieren.durer.online](https://schlieren.durer.online/) | Zero-copy weight diffs, factorized LoRA chain interference, TV vs. Pinsker optical cards |
+| **`drypoint`** | `v0.4.0` | [drypoint.durer.online](https://drypoint.durer.online/) | Standalone Lean 4.36.0 theorem library (16 modules, 87 theorems) &amp; 5-kernel paranoid Rust verifier |
+| [`trialproof`](https://github.com/david-engelmann/trialproof) | `suite-v1` (41 runs) | [trialproof.dev](https://trialproof.dev/) | Open-weight model malleability &amp; refinability benchmark across 23 CN/US/EU models (TPL-1 zero-contamination DSL) |
 
 ## Contributing & Security
 

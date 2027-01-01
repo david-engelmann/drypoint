@@ -338,7 +338,7 @@ def fig_five_kernel_pipeline(t: Theme, stats: dict, comp: dict) -> Svg:
     svg.header(
         "Fail-closed 5-kernel paranoid verification pipeline",
         f"Every proof artifact passes static lexing, anti-vacuity canaries, OS confinement, and all {len(kernels)} independent Lean 4.36.0 kernels before signing.",
-        "Architecture  /  drypoint v0.3.1",
+        "Architecture  /  drypoint v0.4.0",
     )
 
     # Outer main pipeline frame (left)
